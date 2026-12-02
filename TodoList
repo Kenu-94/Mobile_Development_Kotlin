@@ -1,8 +1,12 @@
 Nog aan werken:
 - Misschien is dit alleen bij mij, maar als een winkel iets post kunnen de klanten dit niet direct zien die nieuwe pakketten en moet die uit en terug op het app gaan
-- Als de tijdstip van een reservatie voorbij is en nog niet opgehaald is == bij klant
-- Klant -> Eigen pagina
-- Winkel => eigen pagina
+- Als de tijdstip van een reservatie voorbij is en nog niet opgehaald is == bij klant en handelaar annuleren,  auto offline
+- Niet groen maken??
+- Dat handelaar de pakektne ophaaltijd kan verlengne als die wilt (niet verkotren!!!)
+- De pakketne bevatten niet alleen een tijd maar ook datum??
+- Dat de klant een handelaa rkan opzoejen via de zoekbalk? 
+- De bestelinngen van de kalnt hisotry en nu, beter afsheiding dat het duidelijekr is door een ebter streep tusen elkaar ofso
+
 
 opgelost:
 - Geen internet: zet vliegtuigmodus aan. De app mag niet crashen en Bestellingen moet nog zichtbaar zijn.
@@ -18,3 +22,6 @@ opgelost:
 - Ik heb als handelaar ingrlogd alles werkte , maar dna ben ik uitgelogd en wer dik direct uit het app gezet en wnr ik tuegr open en heb ingelogd kon ik neit meer erop gaan en krijg ik steeds de melding dat er ene bug is, ook heb ik cache verwijdert maar er is nogsteeds een bug
 - Als de tijdstip van een reservatie voorbij is en nog niet opgehaald is == bij winkelaar
 - Als een reservatie is opgehaald en klaar is, staat bij de winkel nog steeds de knop online/offline terwijl het al gedaan is
+- Klant -> Eigen pagina
+- Winkel => eigen pagina
+
