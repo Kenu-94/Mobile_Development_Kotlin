@@ -151,4 +151,7 @@
     <string name="add_photo">Foto toevoegen</string>
     <string name="change_photo">Andere foto kiezen</string>
     <string name="publish_bag">Pakket aanbieden</string>
+    <string name="edit_bag">Pakket bewerken</string>
+    <string name="save_bag">Wijzigingen opslaan</string>
+    <string name="err_qty_below_reserved">Er zijn al meer pakketten gereserveerd dan dit aantal. Kies een hoger aantal.</string>
 </resources>

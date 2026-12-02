@@ -83,9 +83,18 @@ fun MerchantApp(onLogout: () -> Unit) {
         }
     ) { pad ->
         NavHost(nav, startDestination = "bags", modifier = Modifier.padding(pad)) {
-            composable("bags") { MyBagsScreen(onNewBag = { nav.navigate("newbag") }, onGoToStore = { nav.goTab("store") }) }
+            composable("bags") {
+                MyBagsScreen(
+                    onNewBag = { nav.navigate("newbag") },
+                    onEditBag = { nav.navigate("editbag/$it") },
+                    onGoToStore = { nav.goTab("store") }
+                )
+            }
             composable("store") { StoreScreen() }
-            composable("newbag") { NewBagScreen(onSaved = { nav.popBackStack() }) }
+            composable("newbag") { NewBagScreen(bagId = null, onSaved = { nav.popBackStack() }) }
+            composable("editbag/{bagId}") { entry ->
+                NewBagScreen(bagId = entry.arguments?.getString("bagId"), onSaved = { nav.popBackStack() })
+            }
         }
     }
 }
@@ -235,7 +244,7 @@ private fun Modifier.horizontalScrollCompat(): Modifier =
 // ---------------- Mijn pakketten ----------------
 
 @Composable
-fun MyBagsScreen(onNewBag: () -> Unit, onGoToStore: () -> Unit) {
+fun MyBagsScreen(onNewBag: () -> Unit, onEditBag: (String) -> Unit, onGoToStore: () -> Unit) {
     val c = LocalContext.current.container
     val vm: MyBagsViewModel = viewModel(factory = vmFactory { MyBagsViewModel(c) })
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -288,6 +297,9 @@ fun MyBagsScreen(onNewBag: () -> Unit, onGoToStore: () -> Unit) {
                                     Text(stringResource(R.string.stock, bag.quantityLeft, bag.quantityTotal), style = MaterialTheme.typography.bodySmall)
                                     Text(stringResource(R.string.reservation_count, live.size), color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
                                 }
+                                IconButton(onClick = { onEditBag(bag.id) }) {
+                                    Icon(Icons.Default.Edit, stringResource(R.string.edit_bag))
+                                }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Switch(bag.active, { vm.setActive(bag, it) })
                                     Text(stringResource(if (bag.active) R.string.online else R.string.offline), style = MaterialTheme.typography.labelSmall)
@@ -310,10 +322,10 @@ fun MyBagsScreen(onNewBag: () -> Unit, onGoToStore: () -> Unit) {
 // ---------------- Pakket aanmaken ----------------
 
 @Composable
-fun NewBagScreen(onSaved: () -> Unit) {
+fun NewBagScreen(bagId: String?, onSaved: () -> Unit) {
     val context = LocalContext.current
     val c = context.container
-    val vm: NewBagViewModel = viewModel(factory = vmFactory { NewBagViewModel(c) })
+    val vm: NewBagViewModel = viewModel(factory = vmFactory { NewBagViewModel(c, bagId) })
     val ui by vm.ui.collectAsStateWithLifecycle()
     var title by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
@@ -322,6 +334,20 @@ fun NewBagScreen(onSaved: () -> Unit) {
     var qty by rememberSaveable { mutableStateOf("1") }
     var startMin by rememberSaveable { mutableIntStateOf(17 * 60) }
     var endMin by rememberSaveable { mutableIntStateOf(18 * 60) }
+    // Bij bewerken: het formulier één keer vullen met het bestaande pakket (ook na rotatie niet opnieuw).
+    var filled by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(ui.initial) {
+        val f = ui.initial
+        if (f != null && !filled) {
+            title = f.title; description = f.description; price = f.price; original = f.original
+            qty = f.qty; startMin = f.startMin; endMin = f.endMin
+            filled = true
+        }
+    }
+    if (ui.loading) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
 
     LaunchedEffect(ui.saved) { if (ui.saved) onSaved() }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::onPhoto) }
@@ -364,7 +390,7 @@ fun NewBagScreen(onSaved: () -> Unit) {
             Button(
                 onClick = { vm.save(title, description, price, original, qty, startMin, endMin) },
                 enabled = !ui.photoLoading, modifier = Modifier.fillMaxWidth()
-            ) { Text(stringResource(R.string.publish_bag)) }
+            ) { Text(stringResource(if (vm.isEdit) R.string.save_bag else R.string.publish_bag)) }
         }
     }
 }

@@ -83,3 +83,6 @@ fun Reservation.toCached() = CachedReservation(
 )
 
 class SoldOutException : Exception()
+
+/** Het nieuwe aantal pakketten is lager dan wat klanten al gereserveerd hebben. */
+class QuantityBelowReservedException : Exception()

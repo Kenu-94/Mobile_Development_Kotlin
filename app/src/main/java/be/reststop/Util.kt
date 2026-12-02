@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import be.reststop.data.QuantityBelowReservedException
 import be.reststop.data.SoldOutException
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.Timestamp
@@ -98,6 +99,7 @@ inline fun <reified VM : ViewModel> vmFactory(crossinline build: CreationExtras.
 fun Throwable.toMessageRes(): Int = when {
     //
     this is SoldOutException || cause is SoldOutException -> R.string.err_sold_out
+    this is QuantityBelowReservedException || cause is QuantityBelowReservedException -> R.string.err_qty_below_reserved
     this is FirebaseNetworkException || this is IOException -> R.string.err_network
     this is FirebaseAuthUserCollisionException -> R.string.err_email_in_use
     this is FirebaseAuthWeakPasswordException -> R.string.err_weak_password

@@ -133,6 +133,35 @@ class DataRepository(private val db: FirebaseFirestore) {
         db.collection("bags").add(bag.toMap()).await()
     }
 
+    //pakket één keer ophalen (voor het bewerkformulier)
+    suspend fun bagOnce(id: String): Bag? =
+        db.collection("bags").document(id).get().await().toObject(Bag::class.java)
+
+    // Pakket bewerken. Het aantal mag niet lager dan wat al gereserveerd is;
+    // de resterende voorraad schuift mee met het nieuwe totaal.
+    suspend fun updateBag(
+        bagId: String, title: String, description: String, price: Double, originalValue: Double,
+        quantityTotal: Int, pickupStart: Timestamp, pickupEnd: Timestamp, photoBase64: String
+    ) {
+        val ref = db.collection("bags").document(bagId)
+        db.runTransaction { tx ->
+            val snap = tx.get(ref)
+            val oldTotal = snap.getLong("quantityTotal") ?: 0L
+            val oldLeft = snap.getLong("quantityLeft") ?: 0L
+            val reserved = (oldTotal - oldLeft).coerceAtLeast(0L)
+            if (quantityTotal < reserved) throw QuantityBelowReservedException()
+            tx.update(
+                ref, mapOf<String, Any>(
+                    "title" to title, "description" to description, "price" to price,
+                    "originalValue" to originalValue, "quantityTotal" to quantityTotal,
+                    "quantityLeft" to quantityTotal - reserved,
+                    "pickupStart" to pickupStart, "pickupEnd" to pickupEnd, "photoBase64" to photoBase64
+                )
+            )
+            Unit
+        }.await()
+    }
+
     //pakket online/offline zetten
     suspend fun setBagActive(bagId: String, active: Boolean) {
         db.collection("bags").document(bagId).update("active", active).await()
