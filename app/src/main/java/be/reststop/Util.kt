@@ -54,9 +54,11 @@ fun categoryRes(key: String): Int = when (key) {
 
 //hetzelfde als hierboven maar voor de status van een reservatie, opgehaald, geannuleerd, gereserveerd
 @StringRes
-fun statusRes(key: String): Int = when (key) {
-    "collected" -> R.string.status_collected
-    "cancelled" -> R.string.status_cancelled
+fun statusRes(key: String, expired: Boolean = false): Int = when {
+    key == "collected" -> R.string.status_collected
+    key == "cancelled" -> R.string.status_cancelled
+    // gereserveerd, maar het ophaalvenster is voorbij en het pakket werd niet opgehaald
+    expired -> R.string.status_expired
     else -> R.string.status_reserved
 }
 //vanuit de current context wordt de appcontainer gebruikt dat in de tresstop)app gemaakt werd
@@ -84,6 +86,12 @@ fun Context.findActivity(): Activity? {
 fun Timestamp.hm(): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(toDate())
 //zelfde maar dan voor long (tijstip in ms)
 fun Long.hm(): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date(this))
+//datum (dag/maand) bij een tijdstip, zodat het ophaalvenster ook de dag toont
+fun Timestamp.dm(): String = SimpleDateFormat("EEE d/MM", Locale.getDefault()).format(toDate())
+fun Long.dm(): String = SimpleDateFormat("EEE d/MM", Locale.getDefault()).format(java.util.Date(this))
+//is het ophaalvenster voorbij?
+fun Timestamp.isPast(): Boolean = toDate().time < System.currentTimeMillis()
+fun Long.isPast(): Boolean = this < System.currentTimeMillis()
 //zodat de app de tijdstippen juist op een uniforme manier tonen
 
 // Maakt een ViewModelProvider.Factory zonder boilerplate.

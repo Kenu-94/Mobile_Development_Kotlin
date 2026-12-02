@@ -193,7 +193,7 @@ private fun BagCard(item: BagItem, onOpenStore: ((String) -> Unit)? = null, onCl
                         textDecoration = TextDecoration.LineThrough, color = MaterialTheme.colorScheme.outline
                     )
                 }
-                Text(stringResource(R.string.pickup_window, bag.pickupStart.hm(), bag.pickupEnd.hm()), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.pickup_window, bag.pickupStart.dm(), bag.pickupStart.hm(), bag.pickupEnd.hm()), style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.left_count, bag.quantityLeft), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     item.distanceKm?.let {
@@ -320,7 +320,7 @@ fun DetailScreen(onGoToOrders: () -> Unit, onOpenStore: (String) -> Unit) {
                     textDecoration = TextDecoration.LineThrough, color = MaterialTheme.colorScheme.outline
                 )
             }
-            Text(stringResource(R.string.pickup_window, bag.pickupStart.hm(), bag.pickupEnd.hm()))
+            Text(stringResource(R.string.pickup_window, bag.pickupStart.dm(), bag.pickupStart.hm(), bag.pickupEnd.hm()))
             Text(
                 if (soldOut) stringResource(R.string.sold_out) else stringResource(R.string.left_count, bag.quantityLeft),
                 color = MaterialTheme.colorScheme.secondary
@@ -445,7 +445,8 @@ fun OrdersScreen(vm: OrdersViewModel, onOpenStore: (String) -> Unit) {
             list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             list.isEmpty() -> Text(stringResource(R.string.no_orders), Modifier.padding(16.dp))
             else -> {
-                val (active, past) = list.partition { it.status == "reserved" }
+                // Actief = gereserveerd en het ophaalvenster is nog niet voorbij; de rest is "vroeger".
+                val (active, past) = list.partition { it.status == "reserved" && !it.pickupEnd.isPast() }
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (active.isNotEmpty()) item { Text(stringResource(R.string.active_orders), style = MaterialTheme.typography.titleMedium) }
                     items(active, key = { it.id }) { OrderCard(it, onOpenStore = onOpenStore, onCancel = { vm.cancel(it.id) }) }
@@ -468,9 +469,13 @@ private fun OrderCard(order: CachedReservation, onOpenStore: (String) -> Unit, o
                 modifier = if (order.storeId.isNotBlank()) Modifier.clickable { onOpenStore(order.storeId) } else Modifier
             )
             Text("${order.quantity} × ${order.bagTitle}", style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.pickup_window, order.pickupStart.hm(), order.pickupEnd.hm()))
-            Text(stringResource(statusRes(order.status)), color = MaterialTheme.colorScheme.secondary)
-            if (order.status == "reserved") {
+            val expired = order.status == "reserved" && order.pickupEnd.isPast()
+            Text(stringResource(R.string.pickup_window, order.pickupStart.dm(), order.pickupStart.hm(), order.pickupEnd.hm()))
+            Text(
+                stringResource(statusRes(order.status, expired)),
+                color = if (expired) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+            )
+            if (order.status == "reserved" && !expired) {
                 Text(stringResource(R.string.pickup_code_label, order.pickupCode), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             }
             if (onCancel != null && order.status == "reserved" && order.pickupStart > System.currentTimeMillis()) {

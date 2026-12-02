@@ -272,7 +272,9 @@ class MyBagsViewModel(private val c: AppContainer) : ViewModel() {
 /** Ingevulde velden van het pakketformulier (minuten = minuten sinds middernacht). */
 data class BagForm(
     val title: String, val description: String, val price: String, val original: String,
-    val qty: String, val startMin: Int, val endMin: Int
+    val qty: String, val startMin: Int, val endMin: Int,
+    // middernacht van de ophaaldag (ms)
+    val dayMillis: Long
 )
 
 data class NewBagUiState(
@@ -306,7 +308,8 @@ class NewBagViewModel(private val c: AppContainer, private val bagId: String? = 
                             loading = false, photoBase64 = bag.photoBase64,
                             initial = BagForm(
                                 bag.title, bag.description, priceText(bag.price), priceText(bag.originalValue),
-                                bag.quantityTotal.toString(), minutesOfDay(bag.pickupStart), minutesOfDay(bag.pickupEnd)
+                                bag.quantityTotal.toString(), minutesOfDay(bag.pickupStart), minutesOfDay(bag.pickupEnd),
+                                dayOf(bag.pickupStart)
                             )
                         )
                     }
@@ -337,21 +340,31 @@ class NewBagViewModel(private val c: AppContainer, private val bagId: String? = 
         }
     }
 
-    private fun today(minutes: Int): Timestamp {
+    private fun dayOf(t: Timestamp): Long = Calendar.getInstance().apply {
+        time = t.toDate()
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    /** Tijdstip op de gekozen dag ([dayMillis] = middernacht) + aantal minuten. */
+    private fun at(dayMillis: Long, minutes: Int): Timestamp {
         val cal = Calendar.getInstance().apply {
+            timeInMillis = dayMillis
             set(Calendar.HOUR_OF_DAY, minutes / 60); set(Calendar.MINUTE, minutes % 60)
             set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
         }
         return Timestamp(cal.time)
     }
 
-    /** startMin / endMin = minuten sinds middernacht. */
-    fun save(title: String, description: String, priceText: String, originalText: String, qtyText: String, startMin: Int, endMin: Int) {
+    /** dayMillis = middernacht van de ophaaldag; startMin / endMin = minuten sinds middernacht. */
+    fun save(
+        title: String, description: String, priceText: String, originalText: String, qtyText: String,
+        dayMillis: Long, startMin: Int, endMin: Int
+    ) {
         val price = priceText.replace(',', '.').toDoubleOrNull()
         val original = originalText.replace(',', '.').toDoubleOrNull()
         val qty = qtyText.toIntOrNull()
-        val start = today(startMin)
-        val end = today(endMin)
+        val start = at(dayMillis, startMin)
+        val end = at(dayMillis, endMin)
         val error = when {
             title.isBlank() || description.isBlank() -> R.string.err_required
             price == null || original == null || qty == null || price <= 0 || qty < 1 -> R.string.err_invalid_number

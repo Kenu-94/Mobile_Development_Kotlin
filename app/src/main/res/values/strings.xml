@@ -14,7 +14,7 @@
     <string name="price_eur">€ %1$.2f</string>
     <string name="distance_km">%1$.1f km</string>
     <string name="km_value">%1$d km</string>
-    <string name="pickup_window">Ophalen %1$s – %2$s</string>
+    <string name="pickup_window">Ophalen %1$s, %2$s – %3$s</string>
     <string name="left_count">Nog %1$d over</string>
     <string name="sold_out">Uitverkocht</string>
 
@@ -100,6 +100,7 @@
     <string name="status_reserved">Gereserveerd</string>
     <string name="status_collected">Opgehaald</string>
     <string name="status_cancelled">Geannuleerd</string>
+    <string name="status_expired">Niet opgehaald (verlopen)</string>
     <string name="no_favorites">Nog geen favoriete winkels. Tik op het hartje bij een pakket.</string>
 
     <!-- Handelaar -->
@@ -136,6 +137,8 @@
     <string name="no_own_bags">Je hebt nog geen pakketten aangeboden.</string>
     <string name="stock">Voorraad: %1$d / %2$d</string>
     <string name="reservation_count">%1$d reservatie(s)</string>
+    <string name="bag_expired">Verlopen</string>
+    <string name="pickup_day">Ophaaldag: %1$s</string>
     <string name="online">Online</string>
     <string name="offline">Offline</string>
     <string name="mark_collected">Opgehaald</string>

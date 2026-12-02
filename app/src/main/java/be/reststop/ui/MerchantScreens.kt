@@ -1,5 +1,6 @@
 package be.reststop.ui
 
+import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -293,22 +294,32 @@ fun MyBagsScreen(onNewBag: () -> Unit, onEditBag: (String) -> Unit, onGoToStore:
                                 Base64Image(bag.photoBase64, Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)), sample = 4)
                                 Column(Modifier.weight(1f)) {
                                     Text(bag.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    Text(stringResource(R.string.pickup_window, bag.pickupStart.hm(), bag.pickupEnd.hm()), style = MaterialTheme.typography.bodySmall)
+                                    Text(stringResource(R.string.pickup_window, bag.pickupStart.dm(), bag.pickupStart.hm(), bag.pickupEnd.hm()), style = MaterialTheme.typography.bodySmall)
                                     Text(stringResource(R.string.stock, bag.quantityLeft, bag.quantityTotal), style = MaterialTheme.typography.bodySmall)
                                     Text(stringResource(R.string.reservation_count, live.size), color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
                                 }
                                 IconButton(onClick = { onEditBag(bag.id) }) {
                                     Icon(Icons.Default.Edit, stringResource(R.string.edit_bag))
                                 }
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Switch(bag.active, { vm.setActive(bag, it) })
-                                    Text(stringResource(if (bag.active) R.string.online else R.string.offline), style = MaterialTheme.typography.labelSmall)
+                                val expired = bag.pickupEnd.isPast()
+                                if (expired) {
+                                    // Ophaalvenster voorbij: niet meer online te zetten (klanten zien het niet meer).
+                                    Text(
+                                        stringResource(R.string.bag_expired), color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                } else {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Switch(bag.active, { vm.setActive(bag, it) })
+                                        Text(stringResource(if (bag.active) R.string.online else R.string.offline), style = MaterialTheme.typography.labelSmall)
+                                    }
                                 }
                             }
                             live.forEach { r ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("${r.quantity}× · ${stringResource(statusRes(r.status))}", Modifier.weight(1f))
-                                    if (r.status == "reserved") TextButton(onClick = { codeFor = r.id }) { Text(stringResource(R.string.mark_collected)) }
+                                    val resExpired = r.status == "reserved" && r.pickupEnd.isPast()
+                                    Text("${r.quantity}× · ${stringResource(statusRes(r.status, resExpired))}", Modifier.weight(1f))
+                                    if (r.status == "reserved" && !resExpired) TextButton(onClick = { codeFor = r.id }) { Text(stringResource(R.string.mark_collected)) }
                                 }
                             }
                         }
@@ -334,13 +345,15 @@ fun NewBagScreen(bagId: String?, onSaved: () -> Unit) {
     var qty by rememberSaveable { mutableStateOf("1") }
     var startMin by rememberSaveable { mutableIntStateOf(17 * 60) }
     var endMin by rememberSaveable { mutableIntStateOf(18 * 60) }
+    // Dag van het ophaalvenster (middernacht, in ms). Standaard vandaag.
+    var dayMillis by rememberSaveable { mutableLongStateOf(startOfDay(System.currentTimeMillis())) }
     // Bij bewerken: het formulier één keer vullen met het bestaande pakket (ook na rotatie niet opnieuw).
     var filled by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(ui.initial) {
         val f = ui.initial
         if (f != null && !filled) {
             title = f.title; description = f.description; price = f.price; original = f.original
-            qty = f.qty; startMin = f.startMin; endMin = f.endMin
+            qty = f.qty; startMin = f.startMin; endMin = f.endMin; dayMillis = f.dayMillis
             filled = true
         }
     }
@@ -355,6 +368,15 @@ fun NewBagScreen(bagId: String?, onSaved: () -> Unit) {
         TimePickerDialog(context, { _, h, m -> onPicked(h * 60 + m) }, current / 60, current % 60, true).show()
     }
     fun fmt(min: Int) = String.format(java.util.Locale.getDefault(), "%02d:%02d", min / 60, min % 60)
+    fun pickDate() {
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = dayMillis }
+        DatePickerDialog(
+            context, { _, y, m, d ->
+                dayMillis = java.util.Calendar.getInstance().apply { clear(); set(y, m, d) }.timeInMillis
+            },
+            cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)
+        ).apply { datePicker.minDate = startOfDay(System.currentTimeMillis()) }.show()
+    }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.bag_title)) })
@@ -373,6 +395,9 @@ fun NewBagScreen(bagId: String?, onSaved: () -> Unit) {
             qty, { qty = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.bag_quantity)) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
         )
+        OutlinedButton(onClick = { pickDate() }, Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.pickup_day, dayMillis.dm()))
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { pickTime(startMin) { startMin = it } }, Modifier.weight(1f)) { Text(stringResource(R.string.from_time, fmt(startMin))) }
             OutlinedButton(onClick = { pickTime(endMin) { endMin = it } }, Modifier.weight(1f)) { Text(stringResource(R.string.until_time, fmt(endMin))) }
@@ -388,9 +413,16 @@ fun NewBagScreen(bagId: String?, onSaved: () -> Unit) {
             CircularProgressIndicator()
         } else {
             Button(
-                onClick = { vm.save(title, description, price, original, qty, startMin, endMin) },
+                onClick = { vm.save(title, description, price, original, qty, dayMillis, startMin, endMin) },
                 enabled = !ui.photoLoading, modifier = Modifier.fillMaxWidth()
             ) { Text(stringResource(if (vm.isEdit) R.string.save_bag else R.string.publish_bag)) }
         }
     }
 }
+
+/** Middernacht van de dag van [millis]. */
+private fun startOfDay(millis: Long): Long = java.util.Calendar.getInstance().apply {
+    timeInMillis = millis
+    set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+    set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+}.timeInMillis
