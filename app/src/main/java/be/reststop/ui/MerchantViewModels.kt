@@ -2,6 +2,7 @@ package be.reststop.ui
 
 import android.net.Uri
 import androidx.annotation.StringRes
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import be.reststop.*
@@ -23,6 +24,10 @@ data class StoreUiState(
     val street: String = "",
     val postcode: String = "",
     val city: String = "",
+    val email: String = "",
+    val phone: String = "",
+    // Keuze van de handelaar; zonder telefoonnummer is het e-mailadres altijd zichtbaar.
+    val showEmail: Boolean = false,
     val lat: Double? = null,
     val lon: Double? = null,
     val geocoding: Boolean = false,
@@ -30,28 +35,69 @@ data class StoreUiState(
     val addressEdited: Boolean = false,
     val saving: Boolean = false,
     val saved: Boolean = false,
+    // true = er bestaat al een opgeslagen winkel (dan tonen we eerst het overzicht)
+    val hasStore: Boolean = false,
+    // true = het formulier is open (nieuwe winkel of op het potlood geklikt)
+    val editing: Boolean = true,
+    val deleting: Boolean = false,
     @StringRes val error: Int? = null
 )
 
 class StoreViewModel(private val c: AppContainer) : ViewModel() {
     private val uid = c.auth.currentUser?.uid.orEmpty()
+    private val loginEmail = c.auth.currentUser?.email.orEmpty()
     private val _ui = MutableStateFlow(StoreUiState())
     val ui: StateFlow<StoreUiState> = _ui.asStateFlow()
+
+    // De laatst opgeslagen winkel: om "Annuleren" bij het bewerken te kunnen terugdraaien.
+    private var savedStore: Store? = null
 
     init {
         viewModelScope.launch {
             try {
                 val s = c.data.store(uid)
+                savedStore = s
                 _ui.update {
-                    if (s == null) it.copy(loading = false)
-                    else it.copy(
-                        loading = false, name = s.name, category = s.category, street = s.address,
-                        postcode = s.postcode, city = s.city,
-                        lat = s.location.latitude, lon = s.location.longitude
-                    )
+                    if (s == null) it.copy(loading = false, email = loginEmail, hasStore = false, editing = true)
+                    else fromStore(s).copy(loading = false)
                 }
             } catch (e: Exception) {
                 _ui.update { it.copy(loading = false, error = e.toMessageRes()) }
+            }
+        }
+    }
+
+    /** Formulier vullen met een opgeslagen winkel (overzicht tonen, niet in bewerkmodus). */
+    private fun fromStore(s: Store) = StoreUiState(
+        loading = false, name = s.name, category = s.category, street = s.address,
+        postcode = s.postcode, city = s.city,
+        email = if (s.email.isNotBlank()) s.email else loginEmail,
+        phone = s.phone.orEmpty(),
+        showEmail = s.showEmail,
+        lat = s.location.latitude, lon = s.location.longitude,
+        hasStore = true, editing = false
+    )
+
+    /** Potlood: het formulier openen. */
+    fun startEdit() = _ui.update { it.copy(editing = true, saved = false, error = null) }
+
+    /** Annuleren: wijzigingen weggooien en terug naar het overzicht. */
+    fun cancelEdit() {
+        val s = savedStore ?: return
+        _ui.value = fromStore(s)
+    }
+
+    /** Vuilbak: winkel verwijderen, pakketten gaan offline. */
+    fun delete() {
+        if (_ui.value.deleting) return
+        viewModelScope.launch {
+            _ui.update { it.copy(deleting = true, error = null) }
+            try {
+                c.data.deleteStore(uid)
+                savedStore = null
+                _ui.value = StoreUiState(loading = false, email = loginEmail, hasStore = false, editing = true)
+            } catch (e: Exception) {
+                _ui.update { it.copy(deleting = false, error = e.toMessageRes()) }
             }
         }
     }
@@ -61,6 +107,9 @@ class StoreViewModel(private val c: AppContainer) : ViewModel() {
     fun onStreet(v: String) = _ui.update { it.copy(street = v, addressEdited = true, saved = false) }
     fun onPostcode(v: String) = _ui.update { it.copy(postcode = v, addressEdited = true, saved = false) }
     fun onCity(v: String) = _ui.update { it.copy(city = v, addressEdited = true, saved = false) }
+    fun onEmail(v: String) = _ui.update { it.copy(email = v, saved = false) }
+    fun onPhone(v: String) = _ui.update { it.copy(phone = v, saved = false) }
+    fun onShowEmail(v: Boolean) = _ui.update { it.copy(showEmail = v, saved = false) }
 
     /** Getypt adres opzoeken en de pin op de kaart daar zetten (forward geocoding). */
     fun findAddressOnMap() {
@@ -112,6 +161,14 @@ class StoreViewModel(private val c: AppContainer) : ViewModel() {
         if (before.name.isBlank() || before.street.isBlank() || before.city.isBlank()) {
             _ui.update { it.copy(error = R.string.err_required) }; return
         }
+        // Klanten moeten de winkel kunnen contacteren: telefoon of e-mail (minstens één van beide).
+        val mail = before.email.trim()
+        if (before.phone.isBlank() && mail.isBlank()) {
+            _ui.update { it.copy(error = R.string.err_contact_required) }; return
+        }
+        if (mail.isNotBlank() && !android.util.Patterns.EMAIL_ADDRESS.matcher(mail).matches()) {
+            _ui.update { it.copy(error = R.string.err_invalid_email) }; return
+        }
         if (before.saving) return
         viewModelScope.launch {
             _ui.update { it.copy(saving = true, error = null) }
@@ -125,10 +182,23 @@ class StoreViewModel(private val c: AppContainer) : ViewModel() {
                     if (!found) _ui.update { it.copy(error = null) }
                 }
                 val s = _ui.value
-                c.data.saveStore(
-                    Store(uid, s.name.trim(), s.category, GeoPoint(s.lat!!, s.lon!!), s.street.trim(), s.postcode.trim(), s.city.trim())
+                val store = Store(
+                    ownerId = uid,
+                    name = s.name.trim(),
+                    category = s.category,
+                    location = GeoPoint(s.lat!!, s.lon!!),
+                    address = s.street.trim(),
+                    postcode = s.postcode.trim(),
+                    city = s.city.trim(),
+                    email = s.email.trim(),
+                    phone = s.phone.trim().ifBlank { null },
+                    // zonder telefoonnummer moet het e-mailadres zichtbaar zijn
+                    showEmail = s.showEmail || s.phone.isBlank()
                 )
-                _ui.update { it.copy(saved = true) }
+                c.data.saveStore(store)
+                savedStore = store
+                // Na het opslaan: terug naar het overzicht (kaartje met naam en adres).
+                _ui.value = fromStore(store).copy(saved = true)
             } catch (e: Exception) {
                 _ui.update { it.copy(error = e.toMessageRes()) }
             } finally {
@@ -198,9 +268,85 @@ class MyBagsViewModel(private val c: AppContainer) : ViewModel() {
     }
 }
 
-// ---------------- Pakket aanmaken ----------------
+// ---------------- Pakketdetail (handelaar) ----------------
+
+data class MerchantBagDetailUiState(
+    val loading: Boolean = true,
+    val bag: Bag? = null,
+    val reservations: List<Reservation> = emptyList(),
+    // profielen van de klanten die reserveerden (sleutel = customerId)
+    val customers: Map<String, UserProfile> = emptyMap(),
+    @StringRes val error: Int? = null
+)
+
+/** Eén pakket met alle reservaties en de gegevens van de klanten die reserveerden. */
+class MerchantBagDetailViewModel(private val c: AppContainer, handle: SavedStateHandle) : ViewModel() {
+    private val bagId: String = checkNotNull(handle["bagId"])
+    private val _ui = MutableStateFlow(MerchantBagDetailUiState())
+    val ui: StateFlow<MerchantBagDetailUiState> = _ui.asStateFlow()
+    private val requested = mutableSetOf<String>()
+
+    init {
+        viewModelScope.launch {
+            combine(c.data.bag(bagId), c.data.reservationsOfBag(bagId)) { bag, res -> bag to res }
+                .retryWhen { e, attempt ->
+                    _ui.update { it.copy(loading = false, error = e.toMessageRes()) }
+                    delay(1000L shl attempt.coerceAtMost(5).toInt())
+                    c.auth.currentUser != null
+                }
+                .catch { e -> _ui.update { it.copy(loading = false, error = e.toMessageRes()) } }
+                .collect { (bag, res) ->
+                    // Openstaande reservaties eerst, daarna de nieuwste.
+                    val sorted = res.sortedWith(
+                        compareByDescending<Reservation> { it.status == "reserved" && !it.pickupEnd.isPast() }
+                            .thenByDescending { it.createdAt.toDate().time }
+                    )
+                    _ui.update { it.copy(loading = false, bag = bag, reservations = sorted, error = null) }
+                    loadCustomers(res.map { it.customerId })
+                }
+        }
+    }
+
+    private fun loadCustomers(ids: List<String>) {
+        ids.distinct().filter { it.isNotBlank() && requested.add(it) }.forEach { id ->
+            viewModelScope.launch {
+                try {
+                    val p = c.data.userProfile(id) ?: return@launch
+                    _ui.update { it.copy(customers = it.customers + (id to p)) }
+                } catch (_: Exception) {
+                    requested.remove(id) // later opnieuw proberen
+                }
+            }
+        }
+    }
+
+    /** Reservatie als opgehaald markeren na controle van de code. */
+    fun collect(res: Reservation, enteredCode: String) {
+        if (!enteredCode.trim().equals(res.pickupCode, ignoreCase = true)) {
+            _ui.update { it.copy(error = R.string.err_wrong_code) }; return
+        }
+        viewModelScope.launch {
+            try { c.data.markCollected(res.id); _ui.update { it.copy(error = null) } }
+            catch (e: Exception) { _ui.update { it.copy(error = e.toMessageRes()) } }
+        }
+    }
+}
+
+// ---------------- Pakket aanmaken / bewerken ----------------
+
+/** Ingevulde velden van het pakketformulier (minuten = minuten sinds middernacht). */
+data class BagForm(
+    val title: String, val description: String, val price: String, val original: String,
+    val qty: String, val startMin: Int, val endMin: Int,
+    // middernacht van de ophaaldag (ms)
+    val dayMillis: Long
+)
 
 data class NewBagUiState(
+    // true = bestaand pakket wordt nog geladen (enkel bij bewerken)
+    val loading: Boolean = false,
+    // ingevulde waarden van het bestaande pakket, om het formulier één keer te vullen
+    val initial: BagForm? = null,
     val photoBase64: String = "",
     val photoLoading: Boolean = false,
     val saving: Boolean = false,
@@ -208,10 +354,43 @@ data class NewBagUiState(
     @StringRes val error: Int? = null
 )
 
-class NewBagViewModel(private val c: AppContainer) : ViewModel() {
+/** bagId = null: nieuw pakket. Anders: bestaand pakket bewerken. */
+class NewBagViewModel(private val c: AppContainer, private val bagId: String? = null) : ViewModel() {
     private val uid = c.auth.currentUser?.uid.orEmpty()
-    private val _ui = MutableStateFlow(NewBagUiState())
+    private val _ui = MutableStateFlow(NewBagUiState(loading = bagId != null))
     val ui: StateFlow<NewBagUiState> = _ui.asStateFlow()
+    val isEdit: Boolean get() = bagId != null
+
+    init {
+        if (bagId != null) viewModelScope.launch {
+            try {
+                val bag = c.data.bagOnce(bagId)
+                if (bag == null) {
+                    _ui.update { it.copy(loading = false, error = R.string.bag_not_found) }
+                } else {
+                    _ui.update {
+                        it.copy(
+                            loading = false, photoBase64 = bag.photoBase64,
+                            initial = BagForm(
+                                bag.title, bag.description, priceText(bag.price), priceText(bag.originalValue),
+                                bag.quantityTotal.toString(), minutesOfDay(bag.pickupStart), minutesOfDay(bag.pickupEnd),
+                                dayOf(bag.pickupStart)
+                            )
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                _ui.update { it.copy(loading = false, error = e.toMessageRes()) }
+            }
+        }
+    }
+
+    private fun priceText(v: Double) = String.format(java.util.Locale.US, "%.2f", v)
+
+    private fun minutesOfDay(t: Timestamp): Int {
+        val cal = Calendar.getInstance().apply { time = t.toDate() }
+        return cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+    }
 
     fun onPhoto(uri: Uri) {
         viewModelScope.launch {
@@ -226,21 +405,31 @@ class NewBagViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    private fun today(minutes: Int): Timestamp {
+    private fun dayOf(t: Timestamp): Long = Calendar.getInstance().apply {
+        time = t.toDate()
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    /** Tijdstip op de gekozen dag ([dayMillis] = middernacht) + aantal minuten. */
+    private fun at(dayMillis: Long, minutes: Int): Timestamp {
         val cal = Calendar.getInstance().apply {
+            timeInMillis = dayMillis
             set(Calendar.HOUR_OF_DAY, minutes / 60); set(Calendar.MINUTE, minutes % 60)
             set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
         }
         return Timestamp(cal.time)
     }
 
-    /** startMin / endMin = minuten sinds middernacht. */
-    fun save(title: String, description: String, priceText: String, originalText: String, qtyText: String, startMin: Int, endMin: Int) {
+    /** dayMillis = middernacht van de ophaaldag; startMin / endMin = minuten sinds middernacht. */
+    fun save(
+        title: String, description: String, priceText: String, originalText: String, qtyText: String,
+        dayMillis: Long, startMin: Int, endMin: Int
+    ) {
         val price = priceText.replace(',', '.').toDoubleOrNull()
         val original = originalText.replace(',', '.').toDoubleOrNull()
         val qty = qtyText.toIntOrNull()
-        val start = today(startMin)
-        val end = today(endMin)
+        val start = at(dayMillis, startMin)
+        val end = at(dayMillis, endMin)
         val error = when {
             title.isBlank() || description.isBlank() -> R.string.err_required
             price == null || original == null || qty == null || price <= 0 || qty < 1 -> R.string.err_invalid_number
@@ -251,24 +440,33 @@ class NewBagViewModel(private val c: AppContainer) : ViewModel() {
             else -> null
         }
         if (error != null) { _ui.update { it.copy(error = error) }; return }
+        if (_ui.value.saving) return
         viewModelScope.launch {
             _ui.update { it.copy(saving = true, error = null) }
             try {
-                val store = c.data.store(uid)
-                if (store == null) {
-                    _ui.update { it.copy(error = R.string.err_no_store) }
-                } else {
-                    c.data.addBag(
-                        Bag(
-                            storeId = uid, storeName = store.name, category = store.category,
-                            title = title.trim(), description = description.trim(),
-                            price = price!!, originalValue = original!!,
-                            quantityTotal = qty!!, quantityLeft = qty!!,
-                            pickupStart = start, pickupEnd = end, location = store.location,
-                            active = true, photoBase64 = _ui.value.photoBase64
-                        )
+                if (bagId != null) {
+                    // Bestaand pakket: velden aanpassen, voorraad houdt rekening met reservaties.
+                    c.data.updateBag(
+                        bagId, title.trim(), description.trim(), price!!, original!!, qty!!, start, end, _ui.value.photoBase64
                     )
                     _ui.update { it.copy(saved = true) }
+                } else {
+                    val store = c.data.store(uid)
+                    if (store == null) {
+                        _ui.update { it.copy(error = R.string.err_no_store) }
+                    } else {
+                        c.data.addBag(
+                            Bag(
+                                storeId = uid, storeName = store.name, category = store.category,
+                                title = title.trim(), description = description.trim(),
+                                price = price!!, originalValue = original!!,
+                                quantityTotal = qty!!, quantityLeft = qty!!,
+                                pickupStart = start, pickupEnd = end, location = store.location,
+                                active = true, photoBase64 = _ui.value.photoBase64
+                            )
+                        )
+                        _ui.update { it.copy(saved = true) }
+                    }
                 }
             } catch (e: Exception) {
                 _ui.update { it.copy(error = e.toMessageRes()) }

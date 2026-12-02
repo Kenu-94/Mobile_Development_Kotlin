@@ -52,6 +52,13 @@ class AuthRepository(private val auth: FirebaseAuth, private val db: FirebaseFir
         auth.sendPasswordResetEmail(email).await()
     }
 
+    // Profiel aanpassen: naam en telefoonnummer (e-mail komt van de login en blijft zo).
+    suspend fun updateProfile(name: String, phone: String) {
+        val id = uid ?: return
+        db.collection("users").document(id)
+            .set(mapOf("name" to name, "phone" to phone), com.google.firebase.firestore.SetOptions.merge()).await()
+    }
+
     //gwn uitloggen
     fun logout() = auth.signOut()
 }
@@ -87,6 +94,15 @@ class DataRepository(private val db: FirebaseFirestore) {
         db.collection("reservations").whereEqualTo("storeId", storeId).snapshots()
             .map { it.toObjects(Reservation::class.java) }
 
+    //alle reservaties van één pakket (voor de handelaar)
+    fun reservationsOfBag(bagId: String): Flow<List<Reservation>> =
+        db.collection("reservations").whereEqualTo("bagId", bagId).snapshots()
+            .map { it.toObjects(Reservation::class.java) }
+
+    //profiel (naam, e-mail, telefoon) van een gebruiker, bv. de klant die reserveerde
+    suspend fun userProfile(uid: String): UserProfile? =
+        db.collection("users").document(uid).get().await().toObject(UserProfile::class.java)
+
     //alle reservaties van een klant ophalen
     fun reservationsOfCustomer(uid: String): Flow<List<Reservation>> =
         db.collection("reservations").whereEqualTo("customerId", uid).snapshots()
@@ -100,12 +116,66 @@ class DataRepository(private val db: FirebaseFirestore) {
     //winkel oplslaan
     suspend fun saveStore(store: Store) {
         db.collection("stores").document(store.ownerId).set(store.toMap()).await()
+        syncStoreToBags(store)
+    }
+
+    // Naam, categorie en locatie staan ook gekopieerd in elk pakket (voor de lijsten van de klanten).
+    // Na het aanpassen van de winkel zetten we die kopieën gelijk.
+    private suspend fun syncStoreToBags(store: Store) {
+        val bags = db.collection("bags").whereEqualTo("storeId", store.ownerId).get().await()
+        if (bags.isEmpty) return
+        val batch = db.batch()
+        bags.documents.forEach {
+            batch.update(
+                it.reference,
+                mapOf<String, Any>("storeName" to store.name, "category" to store.category, "location" to store.location)
+            )
+        }
+        batch.commit().await()
+    }
+
+    // Winkel verwijderen: alle pakketten gaan offline (bestaande reservaties blijven bewaard).
+    suspend fun deleteStore(storeId: String) {
+        val bags = db.collection("bags").whereEqualTo("storeId", storeId).get().await()
+        val batch = db.batch()
+        bags.documents.forEach { batch.update(it.reference, "active", false) }
+        batch.delete(db.collection("stores").document(storeId))
+        batch.commit().await()
     }
 
     // ---- Pakketten ----
     //pakket toevoegen
     suspend fun addBag(bag: Bag) {
         db.collection("bags").add(bag.toMap()).await()
+    }
+
+    //pakket één keer ophalen (voor het bewerkformulier)
+    suspend fun bagOnce(id: String): Bag? =
+        db.collection("bags").document(id).get().await().toObject(Bag::class.java)
+
+    // Pakket bewerken. Het aantal mag niet lager dan wat al gereserveerd is;
+    // de resterende voorraad schuift mee met het nieuwe totaal.
+    suspend fun updateBag(
+        bagId: String, title: String, description: String, price: Double, originalValue: Double,
+        quantityTotal: Int, pickupStart: Timestamp, pickupEnd: Timestamp, photoBase64: String
+    ) {
+        val ref = db.collection("bags").document(bagId)
+        db.runTransaction { tx ->
+            val snap = tx.get(ref)
+            val oldTotal = snap.getLong("quantityTotal") ?: 0L
+            val oldLeft = snap.getLong("quantityLeft") ?: 0L
+            val reserved = (oldTotal - oldLeft).coerceAtLeast(0L)
+            if (quantityTotal < reserved) throw QuantityBelowReservedException()
+            tx.update(
+                ref, mapOf<String, Any>(
+                    "title" to title, "description" to description, "price" to price,
+                    "originalValue" to originalValue, "quantityTotal" to quantityTotal,
+                    "quantityLeft" to quantityTotal - reserved,
+                    "pickupStart" to pickupStart, "pickupEnd" to pickupEnd, "photoBase64" to photoBase64
+                )
+            )
+            Unit
+        }.await()
     }
 
     //pakket online/offline zetten
@@ -137,7 +207,8 @@ class DataRepository(private val db: FirebaseFirestore) {
                     "bagId" to bag.id, "storeId" to bag.storeId, "customerId" to customerId,
                     "quantity" to quantity, "pickupCode" to code, "status" to "reserved",
                     "createdAt" to Timestamp.now(), "bagTitle" to bag.title, "storeName" to bag.storeName,
-                    "pickupStart" to bag.pickupStart, "pickupEnd" to bag.pickupEnd
+                    "pickupStart" to bag.pickupStart, "pickupEnd" to bag.pickupEnd,
+                    "price" to bag.price, "originalValue" to bag.originalValue
                 )
             )
             Unit

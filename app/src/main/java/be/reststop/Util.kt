@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import be.reststop.data.QuantityBelowReservedException
 import be.reststop.data.SoldOutException
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.Timestamp
@@ -53,9 +54,11 @@ fun categoryRes(key: String): Int = when (key) {
 
 //hetzelfde als hierboven maar voor de status van een reservatie, opgehaald, geannuleerd, gereserveerd
 @StringRes
-fun statusRes(key: String): Int = when (key) {
-    "collected" -> R.string.status_collected
-    "cancelled" -> R.string.status_cancelled
+fun statusRes(key: String, expired: Boolean = false): Int = when {
+    key == "collected" -> R.string.status_collected
+    key == "cancelled" -> R.string.status_cancelled
+    // gereserveerd, maar het ophaalvenster is voorbij en het pakket werd niet opgehaald
+    expired -> R.string.status_expired
     else -> R.string.status_reserved
 }
 //vanuit de current context wordt de appcontainer gebruikt dat in de tresstop)app gemaakt werd
@@ -83,6 +86,12 @@ fun Context.findActivity(): Activity? {
 fun Timestamp.hm(): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(toDate())
 //zelfde maar dan voor long (tijstip in ms)
 fun Long.hm(): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date(this))
+//datum (dag/maand) bij een tijdstip, zodat het ophaalvenster ook de dag toont
+fun Timestamp.dm(): String = SimpleDateFormat("EEE d/MM", Locale.getDefault()).format(toDate())
+fun Long.dm(): String = SimpleDateFormat("EEE d/MM", Locale.getDefault()).format(java.util.Date(this))
+//is het ophaalvenster voorbij?
+fun Timestamp.isPast(): Boolean = toDate().time < System.currentTimeMillis()
+fun Long.isPast(): Boolean = this < System.currentTimeMillis()
 //zodat de app de tijdstippen juist op een uniforme manier tonen
 
 // Maakt een ViewModelProvider.Factory zonder boilerplate.
@@ -98,6 +107,7 @@ inline fun <reified VM : ViewModel> vmFactory(crossinline build: CreationExtras.
 fun Throwable.toMessageRes(): Int = when {
     //
     this is SoldOutException || cause is SoldOutException -> R.string.err_sold_out
+    this is QuantityBelowReservedException || cause is QuantityBelowReservedException -> R.string.err_qty_below_reserved
     this is FirebaseNetworkException || this is IOException -> R.string.err_network
     this is FirebaseAuthUserCollisionException -> R.string.err_email_in_use
     this is FirebaseAuthWeakPasswordException -> R.string.err_weak_password

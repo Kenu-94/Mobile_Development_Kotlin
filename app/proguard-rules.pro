@@ -12,6 +12,7 @@
 -keep class be.reststop.data.Store { *; }
 -keep class be.reststop.data.Bag { *; }
 -keep class be.reststop.data.Reservation { *; }
+-keep class be.reststop.data.UserProfile { *; }
 
 # ---- Nominatim (Retrofit + Gson) ----
 # Gson koppelt JSON-sleutels aan veldnamen (bv. house_number); niet hernoemen.
