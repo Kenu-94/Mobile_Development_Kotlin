@@ -98,6 +98,8 @@
     <string name="status_reserved">Gereserveerd</string>
     <string name="status_collected">Opgehaald</string>
     <string name="status_cancelled">Geannuleerd</string>
+    <string name="status_expired">Verlopen</string>
+    <string name="status_sold_out">Uitverkocht</string>
     <string name="no_favorites">Nog geen favoriete winkels. Tik op het hartje bij een pakket.</string>
 
     <!-- Handelaar -->

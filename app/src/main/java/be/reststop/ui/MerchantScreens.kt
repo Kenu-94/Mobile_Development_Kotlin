@@ -188,6 +188,11 @@ fun MyBagsScreen(onNewBag: () -> Unit, onGoToStore: () -> Unit) {
                 items(ui.items, key = { it.bag.id }) { item ->
                     val bag = item.bag
                     val live = item.reservations.filter { it.status != "cancelled" }
+                    val now = System.currentTimeMillis()
+                    val isExpired = bag.pickupEnd.toDate().time <= now
+                    val isSoldOut = bag.quantityLeft <= 0
+                    val canToggle = !isExpired && !isSoldOut
+
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -199,8 +204,36 @@ fun MyBagsScreen(onNewBag: () -> Unit, onGoToStore: () -> Unit) {
                                     Text(stringResource(R.string.reservation_count, live.size), color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Switch(bag.active, { vm.setActive(bag, it) })
-                                    Text(stringResource(if (bag.active) R.string.online else R.string.offline), style = MaterialTheme.typography.labelSmall)
+                                    if (canToggle) {
+                                        Switch(bag.active, { vm.setActive(bag, it) })
+                                        Text(stringResource(if (bag.active) R.string.online else R.string.offline), style = MaterialTheme.typography.labelSmall)
+                                    } else if (isSoldOut) {
+                                        Surface(
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = MaterialTheme.colorScheme.errorContainer,
+                                            modifier = Modifier.padding(vertical = 4.dp)
+                                        ) {
+                                            Text(
+                                                stringResource(R.string.status_sold_out),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    } else {
+                                        Surface(
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = MaterialTheme.colorScheme.surfaceVariant,
+                                            modifier = Modifier.padding(vertical = 4.dp)
+                                        ) {
+                                            Text(
+                                                stringResource(R.string.status_expired),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                             live.forEach { r ->
