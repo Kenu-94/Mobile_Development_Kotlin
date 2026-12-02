@@ -9,6 +9,7 @@ import be.reststop.R
 import be.reststop.data.*
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.GeoPoint
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -158,6 +159,13 @@ class MyBagsViewModel(private val c: AppContainer) : ViewModel() {
             bags.sortedByDescending { it.pickupEnd.toDate().time }
                 .map { b -> BagWithReservations(b, res.filter { it.bagId == b.id }) }
         }
+            .onEach { error.value = null }
+            // Realtime-verbinding opnieuw opzetten na een fout i.p.v. voorgoed te stoppen.
+            .retryWhen { e, attempt ->
+                error.value = e.toMessageRes()
+                delay(1000L shl attempt.coerceAtMost(5).toInt())
+                c.auth.currentUser?.uid == uid
+            }
             .catch { e -> error.value = e.toMessageRes(); emit(emptyList()) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
