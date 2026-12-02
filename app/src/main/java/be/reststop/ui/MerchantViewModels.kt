@@ -9,6 +9,7 @@ import be.reststop.R
 import be.reststop.data.*
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.GeoPoint
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -25,6 +26,8 @@ data class StoreUiState(
     val lat: Double? = null,
     val lon: Double? = null,
     val geocoding: Boolean = false,
+    // true = het adres werd met de hand aangepast na de laatste pin, de pin klopt dus misschien niet meer
+    val addressEdited: Boolean = false,
     val saving: Boolean = false,
     val saved: Boolean = false,
     @StringRes val error: Int? = null
@@ -55,9 +58,37 @@ class StoreViewModel(private val c: AppContainer) : ViewModel() {
 
     fun onName(v: String) = _ui.update { it.copy(name = v, saved = false) }
     fun onCategory(v: String) = _ui.update { it.copy(category = v, saved = false) }
-    fun onStreet(v: String) = _ui.update { it.copy(street = v, saved = false) }
-    fun onPostcode(v: String) = _ui.update { it.copy(postcode = v, saved = false) }
-    fun onCity(v: String) = _ui.update { it.copy(city = v, saved = false) }
+    fun onStreet(v: String) = _ui.update { it.copy(street = v, addressEdited = true, saved = false) }
+    fun onPostcode(v: String) = _ui.update { it.copy(postcode = v, addressEdited = true, saved = false) }
+    fun onCity(v: String) = _ui.update { it.copy(city = v, addressEdited = true, saved = false) }
+
+    /** Getypt adres opzoeken en de pin op de kaart daar zetten (forward geocoding). */
+    fun findAddressOnMap() {
+        val s = _ui.value
+        if (s.street.isBlank() || s.city.isBlank()) { _ui.update { it.copy(error = R.string.err_required) }; return }
+        viewModelScope.launch {
+            _ui.update { it.copy(geocoding = true, error = null) }
+            try {
+                geocodeTypedAddress()
+            } catch (e: Exception) {
+                _ui.update { it.copy(error = e.toMessageRes()) }
+            } finally {
+                _ui.update { it.copy(geocoding = false) }
+            }
+        }
+    }
+
+    /** Zoekt de coördinaten van het getypte adres; true als het gevonden werd. */
+    private suspend fun geocodeTypedAddress(): Boolean {
+        val s = _ui.value
+        val found = c.addresses.search(s.street, s.postcode, s.city)
+        if (found == null) {
+            _ui.update { it.copy(error = R.string.err_address_not_found) }
+            return false
+        }
+        _ui.update { it.copy(lat = found.lat, lon = found.lon, addressEdited = false, saved = false) }
+        return true
+    }
 
     /** Pin gezet: adres automatisch invullen via reverse geocoding, zoom 18 (H2). */
     fun onPin(lat: Double, lon: Double) {
@@ -66,7 +97,7 @@ class StoreViewModel(private val c: AppContainer) : ViewModel() {
             try {
                 val a = c.addresses.lookup(lat, lon, 18)
                 if (a == null) _ui.update { it.copy(error = R.string.err_no_address) }
-                else _ui.update { it.copy(street = a.displayName, postcode = a.postcode, city = a.city) }
+                else _ui.update { it.copy(street = a.displayName, postcode = a.postcode, city = a.city, addressEdited = false) }
             } catch (e: Exception) {
                 _ui.update { it.copy(error = e.toMessageRes()) }
             } finally {
@@ -76,16 +107,24 @@ class StoreViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     fun save() {
-        val s = _ui.value
-        val error = when {
-            s.name.isBlank() || s.street.isBlank() || s.city.isBlank() -> R.string.err_required
-            s.lat == null || s.lon == null -> R.string.err_no_pin
-            else -> null
+        val before = _ui.value
+        // Geen pin meer verplicht: een getypt adres is genoeg, de coördinaten zoeken we zelf op.
+        if (before.name.isBlank() || before.street.isBlank() || before.city.isBlank()) {
+            _ui.update { it.copy(error = R.string.err_required) }; return
         }
-        if (error != null) { _ui.update { it.copy(error = error) }; return }
+        if (before.saving) return
         viewModelScope.launch {
             _ui.update { it.copy(saving = true, error = null) }
             try {
+                // Geen pin, of het adres werd na de pin aangepast? Dan het getypte adres opzoeken.
+                if (before.lat == null || before.lon == null || before.addressEdited) {
+                    val found = geocodeTypedAddress()
+                    // Niet gevonden en ook geen pin? Dan kunnen we de winkel niet op de kaart zetten.
+                    if (!found && (before.lat == null || before.lon == null)) return@launch
+                    // Niet gevonden maar wel een pin: de bestaande pin blijft gewoon gebruikt.
+                    if (!found) _ui.update { it.copy(error = null) }
+                }
+                val s = _ui.value
                 c.data.saveStore(
                     Store(uid, s.name.trim(), s.category, GeoPoint(s.lat!!, s.lon!!), s.street.trim(), s.postcode.trim(), s.city.trim())
                 )
@@ -120,6 +159,13 @@ class MyBagsViewModel(private val c: AppContainer) : ViewModel() {
             bags.sortedByDescending { it.pickupEnd.toDate().time }
                 .map { b -> BagWithReservations(b, res.filter { it.bagId == b.id }) }
         }
+            .onEach { error.value = null }
+            // Realtime-verbinding opnieuw opzetten na een fout i.p.v. voorgoed te stoppen.
+            .retryWhen { e, attempt ->
+                error.value = e.toMessageRes()
+                delay(1000L shl attempt.coerceAtMost(5).toInt())
+                c.auth.currentUser?.uid == uid
+            }
             .catch { e -> error.value = e.toMessageRes(); emit(emptyList()) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 

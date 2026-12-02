@@ -8,6 +8,7 @@ package be.reststop.data
 //results van deze api aanvragen worden opgeslagen in room
 //adres wordt gegeven aan de rest van de app
 
+import be.reststop.LatLon
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -29,6 +30,9 @@ data class NominatimAddress(
 //data class voor hoe een antwoord van nominatie is, dus een nomniatie adress
 data class NominatimResponse(val address: NominatimAddress? = null)
 
+//één resultaat van een zoekopdracht (adres -> coördinaten), nominatim geeft lat/lon als tekst terug
+data class NominatimPlace(val lat: String? = null, val lon: String? = null, val display_name: String? = null)
+
 //onze nomiatim api interface, dat een get doet met de queries voor de georeverse
 interface NominatimApi {
     @GET("reverse")
@@ -48,6 +52,18 @@ interface NominatimApi {
         //liefst in het nl
     ): NominatimResponse
     //dit is dus een nominatimrepsinse, en wordt dan een nominatimadress (dataclassen van hierboven)
+
+    //forward geocoding: een getypt adres omzetten naar coördinaten (https://nominatim.openstreetmap.org/search)
+    @GET("search")
+    suspend fun search(
+        @Query("street") street: String,
+        @Query("postalcode") postcode: String?,
+        @Query("city") city: String,
+        @Query("countrycodes") countryCodes: String = "be",
+        @Query("format") format: String = "json",
+        @Query("limit") limit: Int = 1,
+        @Query("accept-language") language: String = "nl"
+    ): List<NominatimPlace>
 }
 
 
@@ -82,10 +98,8 @@ class AddressRepository(private val dao: AddressDao, private val api: NominatimA
             //want het kan de een andere coroutine het adress heeft opgeslagen toen onze couritne
             // op de mutex wachte bij de eerste controle
             dao.get(key)?.let { return@withLock it }
-            //berkent hvl ms sec de app moet w8 voordat die een niuewe aavraag meot uitvoeren
-            val wait = 1100 - (System.currentTimeMillis() - lastCall)
-            //als het nog niet genoeg tijd is w8 die verder
-            if (wait > 0) delay(wait)
+            //w8 tot er minstens 1 seconde voorbij is sinds de vorige aanvraag
+            throttle()
             try {
                 //in deze try, doen we die nominatil aanvragen met die coordindatie en halen we adressgegevens uit de antwoordne
                 val a = api.reverse(lat, lon, zoom).address ?: return@withLock null
@@ -109,6 +123,27 @@ class AddressRepository(private val dao: AddressDao, private val api: NominatimA
                 //wnr de poging is gebeurt, zo dat de volgende anavrag genoeg kan wachten
                 lastCall = System.currentTimeMillis()
             }
+        }
+    }
+
+    //berekent hvl ms de app moet w8 voordat die een nieuwe aanvraag mag uitvoeren (max 1 per seconde)
+    private suspend fun throttle() {
+        val wait = 1100 - (System.currentTimeMillis() - lastCall)
+        //als het nog niet genoeg tijd is w8 die verder
+        if (wait > 0) delay(wait)
+    }
+
+    // Zoekt de coördinaten van een getypt adres (forward geocoding).
+    // Zo moet de handelaar geen pin zetten als hij het adres zelf invult. null = niet gevonden.
+    suspend fun search(street: String, postcode: String, city: String): LatLon? = mutex.withLock {
+        throttle()
+        try {
+            val place = api.search(street.trim(), postcode.trim().ifBlank { null }, city.trim()).firstOrNull()
+            val lat = place?.lat?.toDoubleOrNull()
+            val lon = place?.lon?.toDoubleOrNull()
+            if (lat != null && lon != null) LatLon(lat, lon) else null
+        } finally {
+            lastCall = System.currentTimeMillis()
         }
     }
 }

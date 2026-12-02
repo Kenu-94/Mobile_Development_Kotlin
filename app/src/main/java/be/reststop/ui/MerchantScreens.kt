@@ -120,6 +120,10 @@ fun StoreScreen() {
             OutlinedTextField(ui.postcode, vm::onPostcode, Modifier.weight(1f), singleLine = true, label = { Text(stringResource(R.string.postcode)) })
             OutlinedTextField(ui.city, vm::onCity, Modifier.weight(2f), singleLine = true, label = { Text(stringResource(R.string.city)) })
         }
+        // Getypt adres opzoeken en de pin op de kaart verplaatsen (pin zetten is niet verplicht).
+        OutlinedButton(onClick = vm::findAddressOnMap, enabled = !ui.geocoding && !ui.saving, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.find_address_on_map))
+        }
         ui.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
         if (ui.saved) Text(stringResource(R.string.store_saved), color = MaterialTheme.colorScheme.primary)
         if (ui.saving) CircularProgressIndicator() else Button(onClick = vm::save, modifier = Modifier.fillMaxWidth()) {

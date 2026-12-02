@@ -3,6 +3,8 @@ package be.reststop.ui
 import android.util.Patterns
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewModelScope
 import be.reststop.*
 import be.reststop.R
@@ -25,6 +27,18 @@ class SessionViewModel(private val c: AppContainer) : ViewModel() {
     private val _state = MutableStateFlow<SessionState>(SessionState.Loading)
     val state: StateFlow<SessionState> = _state.asStateFlow()
 
+    // Eigen ViewModelStore per ingelogde sessie. Alle schermen (en de NavHost) van de klant/handelaar
+    // bewaren hun ViewModels hierin i.p.v. in de Activity. Bij uitloggen wordt deze store gewist:
+    // zo stoppen de Firestore-listeners van de vorige gebruiker en start de volgende gebruiker met
+    // verse ViewModels (geen oude uid, geen "dode" realtime-verbinding). Omdat dit ViewModel zelf
+    // een rotatie overleeft, overleven de schermen een rotatie ook.
+    private class SessionStoreOwner : ViewModelStoreOwner {
+        override val viewModelStore = ViewModelStore()
+    }
+
+    var sessionOwner: ViewModelStoreOwner = SessionStoreOwner()
+        private set
+
     init { refresh() }
 
     fun refresh() {
@@ -46,11 +60,20 @@ class SessionViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     fun logout() {
+        // Eerst naar het loginscherm, dan de ViewModels van deze sessie opruimen (stopt hun listeners),
+        // pas daarna uitloggen bij Firebase. Geen suspend-punt tussen deze stappen, dus geen half scherm.
+        val old = sessionOwner
+        sessionOwner = SessionStoreOwner()
+        _state.value = SessionState.LoggedOut
+        old.viewModelStore.clear()
+        c.authRepo.logout()
         viewModelScope.launch {
-            c.authRepo.logout()
             c.room.reservationDao().clear() // persoonlijke offline data van vorige gebruiker wissen
-            _state.value = SessionState.LoggedOut
         }
+    }
+
+    override fun onCleared() {
+        sessionOwner.viewModelStore.clear()
     }
 }
 

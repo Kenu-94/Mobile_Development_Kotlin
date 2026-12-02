@@ -16,6 +16,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import be.reststop.R
 import be.reststop.container
@@ -32,8 +33,14 @@ fun RootApp() {
     when (val s = state) {
         SessionState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         SessionState.LoggedOut -> LoginScreen(onLoggedIn = session::refresh)
-        SessionState.Customer -> CustomerApp(onLogout = session::logout)
-        SessionState.Merchant -> MerchantApp(onLogout = session::logout)
+        // ViewModels van de ingelogde gebruiker leven in de sessie-store (zie SessionViewModel),
+        // zodat ze bij uitloggen/wisselen van account netjes opnieuw beginnen.
+        SessionState.Customer -> CompositionLocalProvider(LocalViewModelStoreOwner provides session.sessionOwner) {
+            CustomerApp(onLogout = session::logout)
+        }
+        SessionState.Merchant -> CompositionLocalProvider(LocalViewModelStoreOwner provides session.sessionOwner) {
+            MerchantApp(onLogout = session::logout)
+        }
         //doorverwijzing
         is SessionState.Error -> Column(
             Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),

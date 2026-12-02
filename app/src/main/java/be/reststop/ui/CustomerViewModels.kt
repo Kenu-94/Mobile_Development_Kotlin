@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import be.reststop.*
 import be.reststop.R
 import be.reststop.data.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import org.osmdroid.util.GeoPoint as OsmGeoPoint
@@ -26,7 +27,10 @@ data class HomeUiState(
 
 /** Gedeeld door de tabbladen Ontdekken en Kaart. */
 class HomeViewModel(private val c: AppContainer) : ViewModel() {
-    private data class Meta(val city: String? = null, val locating: Boolean = false, val error: Int? = null)
+    private data class Meta(
+        val city: String? = null, val locating: Boolean = false, val error: Int? = null,
+        val bagsError: Int? = null
+    )
     private data class Filters(val maxKm: Int? = null, val category: String? = null)
 
     private val meta = MutableStateFlow(Meta())
@@ -34,8 +38,16 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     private val filters = MutableStateFlow(Filters())
 
     // null = nog aan het laden. Realtime via Firestore snapshots (K5).
+    // Bij een fout stopte de stroom vroeger voorgoed (catch -> lege lijst), waardoor nieuwe pakketten pas
+    // na een herstart zichtbaar werden. Nu tonen we de fout en verbinden we opnieuw (met oplopende wachttijd).
     private val bags: StateFlow<List<Bag>?> = c.data.availableBags()
-        .catch { e -> meta.update { it.copy(error = e.toMessageRes()) }; emit(emptyList()) }
+        .onEach { meta.update { it.copy(bagsError = null) } }
+        .retryWhen { e, attempt ->
+            meta.update { it.copy(bagsError = e.toMessageRes()) }
+            delay((1000L shl attempt.coerceAtMost(5).toInt())) // 1s, 2s, 4s ... max 32s
+            c.auth.currentUser != null // niet meer proberen als er niemand ingelogd is
+        }
+        .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val uiState: StateFlow<HomeUiState> = combine(bags, location, filters, meta) { list, loc, f, m ->
@@ -52,7 +64,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         }.sortedWith(compareBy<BagItem, Double?>(nullsLast<Double>()) { it.distanceKm })
         HomeUiState(
             loading = list == null, location = loc, city = m.city, locating = m.locating,
-            items = items, maxKm = f.maxKm, category = f.category, error = m.error
+            items = items, maxKm = f.maxKm, category = f.category, error = m.error ?: m.bagsError
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
 
@@ -199,6 +211,12 @@ class OrdersViewModel(private val c: AppContainer) : ViewModel() {
         if (uid != null) {
             viewModelScope.launch {
                 c.data.reservationsOfCustomer(uid)
+                    .onEach { _error.value = null }
+                    .retryWhen { e, attempt ->
+                        _error.value = e.toMessageRes()
+                        delay(1000L shl attempt.coerceAtMost(5).toInt())
+                        c.auth.currentUser?.uid == uid // enkel opnieuw proberen voor dezelfde gebruiker
+                    }
                     .catch { e -> _error.value = e.toMessageRes() }
                     .collect { list -> c.room.reservationDao().replaceAll(list.map { it.toCached() }) }
             }
