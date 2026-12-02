@@ -138,6 +138,7 @@
     <string name="stock">Voorraad: %1$d / %2$d</string>
     <string name="reservation_count">%1$d reservatie(s)</string>
     <string name="bag_expired">Verlopen</string>
+    <string name="bag_finished">Afgerond</string>
     <string name="pickup_day">Ophaaldag: %1$s</string>
     <string name="online">Online</string>
     <string name="offline">Offline</string>

@@ -302,10 +302,19 @@ fun MyBagsScreen(onNewBag: () -> Unit, onEditBag: (String) -> Unit, onGoToStore:
                                     Icon(Icons.Default.Edit, stringResource(R.string.edit_bag))
                                 }
                                 val expired = bag.pickupEnd.isPast()
+                                // Afgerond = alles verkocht en geen openstaande reservaties meer (alles opgehaald/geannuleerd).
+                                val openReservations = item.reservations.any { it.status == "reserved" && !it.pickupEnd.isPast() }
+                                val finished = bag.quantityLeft <= 0 && !openReservations
                                 if (expired) {
                                     // Ophaalvenster voorbij: niet meer online te zetten (klanten zien het niet meer).
                                     Text(
                                         stringResource(R.string.bag_expired), color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                } else if (finished) {
+                                    // Niets meer te doen voor dit pakket: geen online/offline-knop meer.
+                                    Text(
+                                        stringResource(R.string.bag_finished), color = MaterialTheme.colorScheme.primary,
                                         style = MaterialTheme.typography.labelMedium
                                     )
                                 } else {
