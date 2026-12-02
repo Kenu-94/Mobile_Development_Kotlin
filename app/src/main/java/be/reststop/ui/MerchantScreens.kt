@@ -124,6 +124,16 @@ fun StoreScreen() {
         OutlinedButton(onClick = vm::findAddressOnMap, enabled = !ui.geocoding && !ui.saving, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.find_address_on_map))
         }
+        OutlinedTextField(
+            ui.email, vm::onEmail, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text(stringResource(R.string.store_email)) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+        )
+        OutlinedTextField(
+            ui.phone, vm::onPhone, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text(stringResource(R.string.store_phone)) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
+        )
         ui.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
         if (ui.saved) Text(stringResource(R.string.store_saved), color = MaterialTheme.colorScheme.primary)
         if (ui.saving) CircularProgressIndicator() else Button(onClick = vm::save, modifier = Modifier.fillMaxWidth()) {
