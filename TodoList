@@ -1,0 +1,20 @@
+Nog aan werken:
+- Misschien is dit alleen bij mij, maar als een winkel iets post kunnen de klanten dit niet direct zien die nieuwe pakketten en moet die uit en terug op het app gaan
+- Als de tijdstip van een reservatie voorbij is en nog niet opgehaald is == bij klant
+- Klant -> Eigen pagina
+- Winkel => eigen pagina
+
+opgelost:
+- Geen internet: zet vliegtuigmodus aan. De app mag niet crashen en Bestellingen moet nog zichtbaar zijn.
+- Fouten: probeer in te loggen met een fout wachtwoord. Je moet een duidelijke melding krijgen.
+- Handelaar wnr die  een winkel maakt en de adres moet invoeren is het niet zo gebruiksvriendelijk vind ik, omdat de scherm niet aanpast wanneer de toetsenbord aanbod komt, de scherm wordt gecoverd door de scherm en kan je niet zien wat je schrijft
+- Als je inlogt als een andere klant, heb je nog steeds de favoriete winkels die je andere klant ook heeft, omdat het allemaal op room wordt bewaard??
+- Miss als je een winkel klikt, of bij mij favorite klikt dat je dan alle de winkel open pakketten kan bekijken, contact gegevn en adress enz, zo ene winkel pagina kan bekijken
+- Bij handelaar ook al als je de adres invoert je bent nog steeds verplicht om ook op de kaart aanduiden,dus je bent verplicht om manueel te schrijven en in map te tonen
+- Rotatie: draai de emulator (icoontje met pijl in de zijbalk) terwijl je een formulier invult. De ingevulde tekst moet blijven staan.(ik kan deze problemen niet vinden, bij mij werkt het)
+- Telkens als ik van acc switch is er een probleem met de app en moet ik weer af en terug op gaa
+- Locatie je geeft toestemming maar moet manueel zelf location aanzetten
+- Proguard-rules.pro  is nog leeg
+- Ik heb als handelaar ingrlogd alles werkte , maar dna ben ik uitgelogd en wer dik direct uit het app gezet en wnr ik tuegr open en heb ingelogd kon ik neit meer erop gaan en krijg ik steeds de melding dat er ene bug is, ook heb ik cache verwijdert maar er is nogsteeds een bug
+- Als de tijdstip van een reservatie voorbij is en nog niet opgehaald is == bij winkelaar
+- Als een reservatie is opgehaald en klaar is, staat bij de winkel nog steeds de knop online/offline terwijl het al gedaan is
