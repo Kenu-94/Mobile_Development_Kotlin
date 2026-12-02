@@ -450,7 +450,10 @@ fun OrdersScreen(vm: OrdersViewModel, onOpenStore: (String) -> Unit) {
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (active.isNotEmpty()) item { Text(stringResource(R.string.active_orders), style = MaterialTheme.typography.titleMedium) }
                     items(active, key = { it.id }) { OrderCard(it, onOpenStore = onOpenStore, onCancel = { vm.cancel(it.id) }) }
-                    if (past.isNotEmpty()) item { Text(stringResource(R.string.past_orders), style = MaterialTheme.typography.titleMedium) }
+                    if (past.isNotEmpty()) {
+                        item { Text(stringResource(R.string.order_history), style = MaterialTheme.typography.titleMedium) }
+                        item { HistorySummary(past) }
+                    }
                     items(past, key = { it.id }) { OrderCard(it, onOpenStore = onOpenStore, onCancel = null) }
                 }
             }
@@ -469,6 +472,15 @@ private fun OrderCard(order: CachedReservation, onOpenStore: (String) -> Unit, o
                 modifier = if (order.storeId.isNotBlank()) Modifier.clickable { onOpenStore(order.storeId) } else Modifier
             )
             Text("${order.quantity} × ${order.bagTitle}", style = MaterialTheme.typography.titleMedium)
+            if (order.createdAt > 0) Text(
+                stringResource(R.string.ordered_at, order.createdAt.dm(), order.createdAt.hm()),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline
+            )
+            // Oudere reservaties hebben nog geen prijs opgeslagen.
+            if (order.price > 0) Text(
+                stringResource(R.string.order_total, order.price * order.quantity),
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold
+            )
             val expired = order.status == "reserved" && order.pickupEnd.isPast()
             Text(stringResource(R.string.pickup_window, order.pickupStart.dm(), order.pickupStart.hm(), order.pickupEnd.hm()))
             Text(
@@ -481,6 +493,23 @@ private fun OrderCard(order: CachedReservation, onOpenStore: (String) -> Unit, o
             if (onCancel != null && order.status == "reserved" && order.pickupStart > System.currentTimeMillis()) {
                 OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.cancel_order)) }
             }
+        }
+    }
+}
+
+/** Korte samenvatting van de historiek: aantal opgehaalde pakketten en wat je bespaarde. */
+@Composable
+private fun HistorySummary(past: List<CachedReservation>) {
+    val collected = past.filter { it.status == "collected" }
+    val bags = collected.sumOf { it.quantity }
+    val saved = collected.sumOf { (it.originalValue - it.price).coerceAtLeast(0.0) * it.quantity }
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(R.string.history_collected, bags), style = MaterialTheme.typography.titleMedium)
+            if (saved > 0) Text(stringResource(R.string.history_saved, saved), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

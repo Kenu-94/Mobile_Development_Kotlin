@@ -95,6 +95,11 @@
     <string name="no_orders">Je hebt nog geen bestellingen.</string>
     <string name="active_orders">Actief</string>
     <string name="past_orders">Vroeger</string>
+    <string name="order_history">Historiek</string>
+    <string name="ordered_at">Besteld op %1$s om %2$s</string>
+    <string name="order_total">Totaal: € %1$.2f</string>
+    <string name="history_collected">Je haalde al %1$d pakket(ten) op</string>
+    <string name="history_saved">Daarmee bespaarde je € %1$.2f</string>
     <string name="pickup_code_label">Ophaalcode: %1$s</string>
     <string name="cancel_order">Reservatie annuleren</string>
     <string name="status_reserved">Gereserveerd</string>

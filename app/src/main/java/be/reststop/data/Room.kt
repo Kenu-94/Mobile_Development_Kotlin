@@ -28,7 +28,10 @@ data class CachedReservation(
     val pickupEnd: Long,
     val status: String,
     val quantity: Int = 1,
-    val createdAt: Long = 0
+    val createdAt: Long = 0,
+    // prijs en originele waarde per pakket op het moment van reserveren (voor de historiek)
+    val price: Double = 0.0,
+    val originalValue: Double = 0.0
 )
 //address ook lokaal behouden,
 // om al opgezochte adressen gwn lokaal bij te houden zo,
@@ -95,7 +98,7 @@ interface AddressDao {
 //db
 @Database(
     entities = [FavoriteStore::class, CachedReservation::class, CachedAddress::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

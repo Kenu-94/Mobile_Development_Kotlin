@@ -66,7 +66,10 @@ data class Reservation(
     val bagTitle: String = "",
     val storeName: String = "",
     val pickupStart: Timestamp = Timestamp.now(),
-    val pickupEnd: Timestamp = Timestamp.now()
+    val pickupEnd: Timestamp = Timestamp.now(),
+    // prijs en originele waarde per pakket op het moment van reserveren
+    val price: Double = 0.0,
+    val originalValue: Double = 0.0
 )
 //omzetten om ze te kunnen opslana in firestore of room, ze worden een map
 
@@ -87,7 +90,8 @@ fun Bag.toMap(): Map<String, Any> = mapOf(
 fun Reservation.toCached() = CachedReservation(
     id = id, storeId = storeId, bagTitle = bagTitle, storeName = storeName, pickupCode = pickupCode,
     pickupStart = pickupStart.toDate().time, pickupEnd = pickupEnd.toDate().time,
-    status = status, quantity = quantity, createdAt = createdAt.toDate().time
+    status = status, quantity = quantity, createdAt = createdAt.toDate().time,
+    price = price, originalValue = originalValue
 )
 
 class SoldOutException : Exception()

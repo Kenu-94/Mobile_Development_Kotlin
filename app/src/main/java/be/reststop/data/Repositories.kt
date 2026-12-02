@@ -200,7 +200,8 @@ class DataRepository(private val db: FirebaseFirestore) {
                     "bagId" to bag.id, "storeId" to bag.storeId, "customerId" to customerId,
                     "quantity" to quantity, "pickupCode" to code, "status" to "reserved",
                     "createdAt" to Timestamp.now(), "bagTitle" to bag.title, "storeName" to bag.storeName,
-                    "pickupStart" to bag.pickupStart, "pickupEnd" to bag.pickupEnd
+                    "pickupStart" to bag.pickupStart, "pickupEnd" to bag.pickupEnd,
+                    "price" to bag.price, "originalValue" to bag.originalValue
                 )
             )
             Unit
