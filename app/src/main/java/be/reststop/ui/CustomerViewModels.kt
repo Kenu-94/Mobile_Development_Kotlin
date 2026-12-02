@@ -202,6 +202,7 @@ class OrdersViewModel(private val c: AppContainer) : ViewModel() {
         val uid = c.auth.currentUser?.uid
         if (uid != null) {
             viewModelScope.launch {
+                try { c.data.checkAndCancelExpiredForCustomer(uid) } catch (_: Exception) {}
                 c.data.reservationsOfCustomer(uid)
                     .catch { e -> _error.value = e.toMessageRes() }
                     .collect { list -> c.room.reservationDao().replaceAll(list.map { it.toCached() }) }

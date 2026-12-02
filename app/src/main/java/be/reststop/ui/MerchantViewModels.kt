@@ -132,6 +132,12 @@ class MyBagsViewModel(private val c: AppContainer) : ViewModel() {
     private val hasStore = MutableStateFlow(false)
     private val error = MutableStateFlow<Int?>(null)
 
+    init {
+        viewModelScope.launch {
+            try { c.data.checkAndCancelExpiredForStore(uid) } catch (_: Exception) {}
+        }
+    }
+
     private val items: StateFlow<List<BagWithReservations>?> =
         combine(c.data.bagsOfStore(uid), c.data.reservationsOfStore(uid)) { bags, res ->
             bags.sortedByDescending { it.pickupEnd.toDate().time }
@@ -147,6 +153,7 @@ class MyBagsViewModel(private val c: AppContainer) : ViewModel() {
     fun refreshStore() {
         viewModelScope.launch {
             try { hasStore.value = c.data.store(uid) != null } catch (_: Exception) {}
+            try { c.data.checkAndCancelExpiredForStore(uid) } catch (_: Exception) {}
         }
     }
 

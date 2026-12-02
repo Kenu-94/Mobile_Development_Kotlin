@@ -98,8 +98,11 @@
     <string name="status_reserved">Gereserveerd</string>
     <string name="status_collected">Opgehaald</string>
     <string name="status_cancelled">Geannuleerd</string>
+    <string name="status_expired_reservation">Verlopen</string>
+    <string name="status_not_collected_merchant">Niet opgehaald</string>
     <string name="status_expired">Verlopen</string>
     <string name="status_sold_out">Uitverkocht</string>
+    <string name="auto_cancel_notice_merchant">%1$d reservatie(s) niet opgehaald – automatisch geannuleerd wegens verlopen ophaaltijd</string>
     <string name="no_favorites">Nog geen favoriete winkels. Tik op het hartje bij een pakket.</string>
 
     <!-- Handelaar -->

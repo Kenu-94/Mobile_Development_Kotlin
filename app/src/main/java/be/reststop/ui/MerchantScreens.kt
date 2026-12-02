@@ -188,10 +188,15 @@ fun MyBagsScreen(onNewBag: () -> Unit, onGoToStore: () -> Unit) {
                 items(ui.items, key = { it.bag.id }) { item ->
                     val bag = item.bag
                     val live = item.reservations.filter { it.status != "cancelled" }
+                    val twoHoursMillis = 2 * 3600 * 1000L
                     val now = System.currentTimeMillis()
-                    val isExpired = bag.pickupEnd.toDate().time <= now
                     val isSoldOut = bag.quantityLeft <= 0
-                    val canToggle = !isExpired && !isSoldOut
+                    val canToggle = !isSoldOut
+                    val expiredCount = item.reservations.count { r ->
+                        r.status == "expired" &&
+                        r.autoCancelledAt != null &&
+                        (now - r.autoCancelledAt.toDate().time) <= twoHoursMillis
+                    }
 
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -207,7 +212,7 @@ fun MyBagsScreen(onNewBag: () -> Unit, onGoToStore: () -> Unit) {
                                     if (canToggle) {
                                         Switch(bag.active, { vm.setActive(bag, it) })
                                         Text(stringResource(if (bag.active) R.string.online else R.string.offline), style = MaterialTheme.typography.labelSmall)
-                                    } else if (isSoldOut) {
+                                    } else {
                                         Surface(
                                             shape = RoundedCornerShape(16.dp),
                                             color = MaterialTheme.colorScheme.errorContainer,
@@ -220,25 +225,26 @@ fun MyBagsScreen(onNewBag: () -> Unit, onGoToStore: () -> Unit) {
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                             )
                                         }
-                                    } else {
-                                        Surface(
-                                            shape = RoundedCornerShape(16.dp),
-                                            color = MaterialTheme.colorScheme.surfaceVariant,
-                                            modifier = Modifier.padding(vertical = 4.dp)
-                                        ) {
-                                            Text(
-                                                stringResource(R.string.status_expired),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                            )
-                                        }
                                     }
+                                }
+                            }
+                            if (expiredCount > 0) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        stringResource(R.string.auto_cancel_notice_merchant, expiredCount),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.padding(8.dp)
+                                    )
                                 }
                             }
                             live.forEach { r ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("${r.quantity}× · ${stringResource(statusRes(r.status))}", Modifier.weight(1f))
+                                    Text("${r.quantity}× · ${stringResource(merchantStatusRes(r.status))}", Modifier.weight(1f))
                                     if (r.status == "reserved") TextButton(onClick = { codeFor = r.id }) { Text(stringResource(R.string.mark_collected)) }
                                 }
                             }

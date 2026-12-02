@@ -53,11 +53,23 @@ fun categoryRes(key: String): Int = when (key) {
 
 //hetzelfde als hierboven maar voor de status van een reservatie, opgehaald, geannuleerd, gereserveerd
 @StringRes
-fun statusRes(key: String): Int = when (key) {
+fun customerStatusRes(key: String): Int = when (key) {
     "collected" -> R.string.status_collected
     "cancelled" -> R.string.status_cancelled
+    "expired" -> R.string.status_expired_reservation
     else -> R.string.status_reserved
 }
+
+@StringRes
+fun merchantStatusRes(key: String): Int = when (key) {
+    "collected" -> R.string.status_collected
+    "cancelled" -> R.string.status_cancelled
+    "expired" -> R.string.status_not_collected_merchant
+    else -> R.string.status_reserved
+}
+
+@StringRes
+fun statusRes(key: String): Int = customerStatusRes(key)
 //vanuit de current context wordt de appcontainer gebruikt dat in de tresstop)app gemaakt werd
 //zodat de rest van de app die firebase , room enz kan gebruiken
 val Context.container: AppContainer get() = (applicationContext as ReststopApp).container

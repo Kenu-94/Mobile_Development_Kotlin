@@ -1,5 +1,6 @@
 package be.reststop.data
 
+import android.util.Log
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -136,5 +137,101 @@ class DataRepository(private val db: FirebaseFirestore) {
 
     suspend fun markCollected(reservationId: String) {
         db.collection("reservations").document(reservationId).update("status", "collected").await()
+    }
+
+    /** Automatische annulering van niet-opgehaalde reservaties voor een specifieke klant. */
+    suspend fun checkAndCancelExpiredForCustomer(uid: String) {
+        try {
+            if (uid.isBlank()) return
+            val now = Timestamp.now()
+            val snap = db.collection("reservations")
+                .whereEqualTo("customerId", uid)
+                .whereEqualTo("status", "reserved")
+                .get()
+                .await()
+
+            for (doc in snap.documents) {
+                val pickupEnd = doc.getTimestamp("pickupEnd")
+                if (pickupEnd != null && pickupEnd.toDate().time <= now.toDate().time) {
+                    val resId = doc.id
+                    val bagId = doc.getString("bagId") ?: continue
+                    val quantity = doc.getLong("quantity") ?: 1L
+
+                    val bagRef = db.collection("bags").document(bagId)
+                    val resRef = db.collection("reservations").document(resId)
+
+                    db.runTransaction { tx ->
+                        val rSnap = tx.get(resRef)
+                        if (rSnap.getString("status") == "reserved") {
+                            val bSnap = tx.get(bagRef)
+                            val left = bSnap.getLong("quantityLeft") ?: 0L
+                            tx.update(
+                                resRef, mapOf(
+                                    "status" to "expired",
+                                    "autoCancelledAt" to Timestamp.now()
+                                )
+                            )
+                            tx.update(
+                                bagRef, mapOf(
+                                    "quantityLeft" to left + quantity,
+                                    "active" to false
+                                )
+                            )
+                        }
+                        Unit
+                    }.await()
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("Reststop", "Customer AutoCancel error", e)
+        }
+    }
+
+    /** Automatische annulering van niet-opgehaalde reservaties voor een specifieke winkel. */
+    suspend fun checkAndCancelExpiredForStore(storeId: String) {
+        try {
+            if (storeId.isBlank()) return
+            val now = Timestamp.now()
+            val snap = db.collection("reservations")
+                .whereEqualTo("storeId", storeId)
+                .whereEqualTo("status", "reserved")
+                .get()
+                .await()
+
+            for (doc in snap.documents) {
+                val pickupEnd = doc.getTimestamp("pickupEnd")
+                if (pickupEnd != null && pickupEnd.toDate().time <= now.toDate().time) {
+                    val resId = doc.id
+                    val bagId = doc.getString("bagId") ?: continue
+                    val quantity = doc.getLong("quantity") ?: 1L
+
+                    val bagRef = db.collection("bags").document(bagId)
+                    val resRef = db.collection("reservations").document(resId)
+
+                    db.runTransaction { tx ->
+                        val rSnap = tx.get(resRef)
+                        if (rSnap.getString("status") == "reserved") {
+                            val bSnap = tx.get(bagRef)
+                            val left = bSnap.getLong("quantityLeft") ?: 0L
+                            tx.update(
+                                resRef, mapOf(
+                                    "status" to "expired",
+                                    "autoCancelledAt" to Timestamp.now()
+                                )
+                            )
+                            tx.update(
+                                bagRef, mapOf(
+                                    "quantityLeft" to left + quantity,
+                                    "active" to false
+                                )
+                            )
+                        }
+                        Unit
+                    }.await()
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("Reststop", "Store AutoCancel error", e)
+        }
     }
 }

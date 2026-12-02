@@ -467,7 +467,7 @@ private fun OrderCard(order: CachedReservation, onOpenStore: (String) -> Unit, o
             )
             Text("${order.quantity} × ${order.bagTitle}", style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.pickup_window, order.pickupStart.hm(), order.pickupEnd.hm()))
-            Text(stringResource(statusRes(order.status)), color = MaterialTheme.colorScheme.secondary)
+            Text(stringResource(customerStatusRes(order.status)), color = MaterialTheme.colorScheme.secondary)
             if (order.status == "reserved") {
                 Text(stringResource(R.string.pickup_code_label, order.pickupCode), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             }

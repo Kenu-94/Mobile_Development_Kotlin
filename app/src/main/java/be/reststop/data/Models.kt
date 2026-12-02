@@ -49,7 +49,8 @@ data class Reservation(
     val bagTitle: String = "",
     val storeName: String = "",
     val pickupStart: Timestamp = Timestamp.now(),
-    val pickupEnd: Timestamp = Timestamp.now()
+    val pickupEnd: Timestamp = Timestamp.now(),
+    val autoCancelledAt: Timestamp? = null
 )
 
 fun Store.toMap(): Map<String, Any?> = mapOf(
