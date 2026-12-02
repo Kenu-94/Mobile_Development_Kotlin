@@ -45,6 +45,8 @@
     <string name="err_sold_out">Helaas, dit pakket is niet meer beschikbaar in dit aantal.</string>
     <string name="err_no_address">Voor deze plek werd geen adres gevonden. Vul het zelf in.</string>
     <string name="err_address_not_found">We vonden dit adres niet. Controleer straat, postcode en gemeente, of tik de locatie aan op de kaart.</string>
+    <string name="location_off">Je locatie staat uit op dit toestel. Zet ze aan of kies een plek op de kaart.</string>
+    <string name="turn_on_location">Locatie aanzetten</string>
     <string name="err_no_store">Maak eerst je winkel aan.</string>
     <string name="err_invalid_number">Controleer prijs en aantal: geef geldige getallen in.</string>
     <string name="err_original_lower">De originele waarde moet minstens even hoog zijn als de prijs.</string>
