@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -23,6 +24,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -63,7 +65,8 @@ fun CustomerApp(onLogout: () -> Unit) {
         NavTab("discover", R.string.tab_discover, Icons.Default.Home),
         NavTab("map", R.string.tab_map, Icons.Default.Place),
         NavTab("orders", R.string.tab_orders, Icons.Default.ShoppingCart),
-        NavTab("favorites", R.string.tab_favorites, Icons.Default.Favorite)
+        NavTab("favorites", R.string.tab_favorites, Icons.Default.Favorite),
+        NavTab("profile", R.string.tab_profile, Icons.Default.Person)
     )
     val isTab = tabs.any { it.route == route }
 
@@ -117,6 +120,7 @@ fun CustomerApp(onLogout: () -> Unit) {
             composable("favorites") {
                 FavoritesScreen(onOpenStore = { nav.navigate("storeDetail/$it") })
             }
+            composable("profile") { ProfileScreen(onLogout = onLogout) }
             composable("detail/{bagId}") {
                 DetailScreen(
                     onGoToOrders = { nav.popBackStack(); nav.goTab("orders") },
@@ -511,6 +515,52 @@ private fun HistorySummary(past: List<CachedReservation>) {
             Text(stringResource(R.string.history_collected, bags), style = MaterialTheme.typography.titleMedium)
             if (saved > 0) Text(stringResource(R.string.history_saved, saved), style = MaterialTheme.typography.bodyMedium)
         }
+    }
+}
+
+// ---------------- Profiel ----------------
+
+@Composable
+fun ProfileScreen(onLogout: () -> Unit) {
+    val c = LocalContext.current.container
+    val vm: ProfileViewModel = viewModel(factory = vmFactory { ProfileViewModel(c) })
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    if (ui.loading) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Default.AccountCircle, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
+            Column {
+                Text(ui.name.ifBlank { stringResource(R.string.tab_profile) }, style = MaterialTheme.typography.headlineSmall)
+                Text(ui.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
+            }
+        }
+        OutlinedTextField(ui.name, vm::onName, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.name)) })
+        OutlinedTextField(
+            ui.phone, vm::onPhone, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text(stringResource(R.string.profile_phone)) },
+            supportingText = { Text(stringResource(R.string.profile_phone_hint)) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
+        )
+        // E-mail komt van de login en kan hier niet aangepast worden.
+        OutlinedTextField(
+            ui.email, {}, Modifier.fillMaxWidth(), singleLine = true, enabled = false,
+            label = { Text(stringResource(R.string.email)) }
+        )
+        ui.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+        ui.info?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.primary) }
+        if (ui.saved) Text(stringResource(R.string.profile_saved), color = MaterialTheme.colorScheme.primary)
+        if (ui.saving) CircularProgressIndicator() else Button(onClick = vm::save, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.save))
+        }
+        HorizontalDivider()
+        TextButton(onClick = vm::resetPassword) { Text(stringResource(R.string.change_password)) }
+        OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.logout)) }
     }
 }
 

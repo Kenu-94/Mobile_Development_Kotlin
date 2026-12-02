@@ -73,6 +73,11 @@
     <string name="tab_map">Kaart</string>
     <string name="tab_orders">Bestellingen</string>
     <string name="tab_favorites">Favorieten</string>
+    <string name="tab_profile">Profiel</string>
+    <string name="profile_phone">Telefoonnummer (optioneel)</string>
+    <string name="profile_phone_hint">Zichtbaar voor de winkels waar je reserveert</string>
+    <string name="profile_saved">Profiel opgeslagen.</string>
+    <string name="change_password">Wachtwoord wijzigen (mail sturen)</string>
     <string name="near_city">Pakketten in de buurt van %1$s</string>
     <string name="near_unknown">Pakketten in de buurt</string>
     <string name="all_distances">Alle afstanden</string>

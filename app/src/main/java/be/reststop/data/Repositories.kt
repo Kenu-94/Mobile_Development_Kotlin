@@ -52,6 +52,13 @@ class AuthRepository(private val auth: FirebaseAuth, private val db: FirebaseFir
         auth.sendPasswordResetEmail(email).await()
     }
 
+    // Profiel aanpassen: naam en telefoonnummer (e-mail komt van de login en blijft zo).
+    suspend fun updateProfile(name: String, phone: String) {
+        val id = uid ?: return
+        db.collection("users").document(id)
+            .set(mapOf("name" to name, "phone" to phone), com.google.firebase.firestore.SetOptions.merge()).await()
+    }
+
     //gwn uitloggen
     fun logout() = auth.signOut()
 }

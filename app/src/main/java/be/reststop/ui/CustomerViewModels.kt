@@ -317,3 +317,68 @@ class StoreDetailViewModel(private val c: AppContainer, handle: SavedStateHandle
         }
     }
 }
+
+// ---------------- Profiel ----------------
+
+data class ProfileUiState(
+    val loading: Boolean = true,
+    val name: String = "",
+    val phone: String = "",
+    val email: String = "",
+    val saving: Boolean = false,
+    val saved: Boolean = false,
+    @StringRes val info: Int? = null,
+    @StringRes val error: Int? = null
+)
+
+/** Profiel van de klant: naam en telefoon aanpassen, e-mail tonen, wachtwoord opnieuw instellen. */
+class ProfileViewModel(private val c: AppContainer) : ViewModel() {
+    private val uid = c.auth.currentUser?.uid.orEmpty()
+    private val _ui = MutableStateFlow(ProfileUiState(email = c.auth.currentUser?.email.orEmpty()))
+    val ui: StateFlow<ProfileUiState> = _ui.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            try {
+                val p = if (uid.isNotBlank()) c.data.userProfile(uid) else null
+                _ui.update { it.copy(loading = false, name = p?.name.orEmpty(), phone = p?.phone.orEmpty()) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(loading = false, error = e.toMessageRes()) }
+            }
+        }
+    }
+
+    fun onName(v: String) = _ui.update { it.copy(name = v, saved = false) }
+    fun onPhone(v: String) = _ui.update { it.copy(phone = v, saved = false) }
+
+    fun save() {
+        val s = _ui.value
+        if (s.name.isBlank()) { _ui.update { it.copy(error = R.string.err_required) }; return }
+        if (s.saving) return
+        viewModelScope.launch {
+            _ui.update { it.copy(saving = true, error = null, info = null) }
+            try {
+                c.authRepo.updateProfile(s.name.trim(), s.phone.trim())
+                _ui.update { it.copy(saved = true) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(error = e.toMessageRes()) }
+            } finally {
+                _ui.update { it.copy(saving = false) }
+            }
+        }
+    }
+
+    /** Mail sturen om het wachtwoord opnieuw in te stellen. */
+    fun resetPassword() {
+        val mail = _ui.value.email
+        if (mail.isBlank()) return
+        viewModelScope.launch {
+            try {
+                c.authRepo.resetPassword(mail)
+                _ui.update { it.copy(info = R.string.reset_sent, error = null) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(error = e.toMessageRes()) }
+            }
+        }
+    }
+}
