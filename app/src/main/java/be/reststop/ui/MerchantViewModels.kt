@@ -2,6 +2,7 @@ package be.reststop.ui
 
 import android.net.Uri
 import androidx.annotation.StringRes
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import be.reststop.*
@@ -263,6 +264,70 @@ class MyBagsViewModel(private val c: AppContainer) : ViewModel() {
         viewModelScope.launch {
             try { c.data.markCollected(res.id); error.value = null }
             catch (e: Exception) { error.value = e.toMessageRes() }
+        }
+    }
+}
+
+// ---------------- Pakketdetail (handelaar) ----------------
+
+data class MerchantBagDetailUiState(
+    val loading: Boolean = true,
+    val bag: Bag? = null,
+    val reservations: List<Reservation> = emptyList(),
+    // profielen van de klanten die reserveerden (sleutel = customerId)
+    val customers: Map<String, UserProfile> = emptyMap(),
+    @StringRes val error: Int? = null
+)
+
+/** Eén pakket met alle reservaties en de gegevens van de klanten die reserveerden. */
+class MerchantBagDetailViewModel(private val c: AppContainer, handle: SavedStateHandle) : ViewModel() {
+    private val bagId: String = checkNotNull(handle["bagId"])
+    private val _ui = MutableStateFlow(MerchantBagDetailUiState())
+    val ui: StateFlow<MerchantBagDetailUiState> = _ui.asStateFlow()
+    private val requested = mutableSetOf<String>()
+
+    init {
+        viewModelScope.launch {
+            combine(c.data.bag(bagId), c.data.reservationsOfBag(bagId)) { bag, res -> bag to res }
+                .retryWhen { e, attempt ->
+                    _ui.update { it.copy(loading = false, error = e.toMessageRes()) }
+                    delay(1000L shl attempt.coerceAtMost(5).toInt())
+                    c.auth.currentUser != null
+                }
+                .catch { e -> _ui.update { it.copy(loading = false, error = e.toMessageRes()) } }
+                .collect { (bag, res) ->
+                    // Openstaande reservaties eerst, daarna de nieuwste.
+                    val sorted = res.sortedWith(
+                        compareByDescending<Reservation> { it.status == "reserved" && !it.pickupEnd.isPast() }
+                            .thenByDescending { it.createdAt.toDate().time }
+                    )
+                    _ui.update { it.copy(loading = false, bag = bag, reservations = sorted, error = null) }
+                    loadCustomers(res.map { it.customerId })
+                }
+        }
+    }
+
+    private fun loadCustomers(ids: List<String>) {
+        ids.distinct().filter { it.isNotBlank() && requested.add(it) }.forEach { id ->
+            viewModelScope.launch {
+                try {
+                    val p = c.data.userProfile(id) ?: return@launch
+                    _ui.update { it.copy(customers = it.customers + (id to p)) }
+                } catch (_: Exception) {
+                    requested.remove(id) // later opnieuw proberen
+                }
+            }
+        }
+    }
+
+    /** Reservatie als opgehaald markeren na controle van de code. */
+    fun collect(res: Reservation, enteredCode: String) {
+        if (!enteredCode.trim().equals(res.pickupCode, ignoreCase = true)) {
+            _ui.update { it.copy(error = R.string.err_wrong_code) }; return
+        }
+        viewModelScope.launch {
+            try { c.data.markCollected(res.id); _ui.update { it.copy(error = null) } }
+            catch (e: Exception) { _ui.update { it.copy(error = e.toMessageRes()) } }
         }
     }
 }

@@ -139,6 +139,10 @@
     <string name="reservation_count">%1$d reservatie(s)</string>
     <string name="bag_expired">Verlopen</string>
     <string name="bag_finished">Afgerond</string>
+    <string name="reservations_title">Reservaties (%1$d)</string>
+    <string name="no_reservations">Nog geen reservaties voor dit pakket.</string>
+    <string name="unknown_customer">Onbekende klant</string>
+    <string name="reserved_at">Gereserveerd op %1$s om %2$s</string>
     <string name="pickup_day">Ophaaldag: %1$s</string>
     <string name="online">Online</string>
     <string name="offline">Offline</string>

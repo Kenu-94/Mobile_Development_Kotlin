@@ -20,7 +20,10 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -42,6 +46,7 @@ import androidx.navigation.compose.rememberNavController
 import be.reststop.*
 import be.reststop.R
 import be.reststop.data.Reservation
+import be.reststop.data.UserProfile
 
 private data class MerchantTab(val route: String, @StringRes val label: Int, val icon: ImageVector)
 
@@ -88,8 +93,12 @@ fun MerchantApp(onLogout: () -> Unit) {
                 MyBagsScreen(
                     onNewBag = { nav.navigate("newbag") },
                     onEditBag = { nav.navigate("editbag/$it") },
+                    onOpenBag = { nav.navigate("bagdetail/$it") },
                     onGoToStore = { nav.goTab("store") }
                 )
+            }
+            composable("bagdetail/{bagId}") {
+                MerchantBagDetailScreen(onEditBag = { nav.navigate("editbag/$it") })
             }
             composable("store") { StoreScreen() }
             composable("newbag") { NewBagScreen(bagId = null, onSaved = { nav.popBackStack() }) }
@@ -245,7 +254,7 @@ private fun Modifier.horizontalScrollCompat(): Modifier =
 // ---------------- Mijn pakketten ----------------
 
 @Composable
-fun MyBagsScreen(onNewBag: () -> Unit, onEditBag: (String) -> Unit, onGoToStore: () -> Unit) {
+fun MyBagsScreen(onNewBag: () -> Unit, onEditBag: (String) -> Unit, onOpenBag: (String) -> Unit, onGoToStore: () -> Unit) {
     val c = LocalContext.current.container
     val vm: MyBagsViewModel = viewModel(factory = vmFactory { MyBagsViewModel(c) })
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -288,7 +297,8 @@ fun MyBagsScreen(onNewBag: () -> Unit, onEditBag: (String) -> Unit, onGoToStore:
                 items(ui.items, key = { it.bag.id }) { item ->
                     val bag = item.bag
                     val live = item.reservations.filter { it.status != "cancelled" }
-                    Card(Modifier.fillMaxWidth()) {
+                    // Klikbaar: opent het detail met alle reservaties en de gegevens van de klanten.
+                    Card(onClick = { onOpenBag(bag.id) }, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Base64Image(bag.photoBase64, Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)), sample = 4)
@@ -334,6 +344,117 @@ fun MyBagsScreen(onNewBag: () -> Unit, onEditBag: (String) -> Unit, onGoToStore:
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+// ---------------- Pakketdetail (handelaar) ----------------
+
+@Composable
+fun MerchantBagDetailScreen(onEditBag: (String) -> Unit) {
+    val c = LocalContext.current.container
+    val vm: MerchantBagDetailViewModel = viewModel(factory = vmFactory { MerchantBagDetailViewModel(c, createSavedStateHandle()) })
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val bag = ui.bag
+
+    if (ui.loading) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
+    if (bag == null) {
+        Text(stringResource(ui.error ?: R.string.bag_not_found), Modifier.padding(16.dp))
+        return
+    }
+
+    var codeFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var code by rememberSaveable { mutableStateOf("") }
+    val pending = ui.reservations.firstOrNull { it.id == codeFor }
+    if (pending != null) {
+        AlertDialog(
+            onDismissRequest = { codeFor = null; code = "" },
+            title = { Text(stringResource(R.string.check_code_title)) },
+            text = {
+                OutlinedTextField(code, { code = it.uppercase().take(6) }, singleLine = true, label = { Text(stringResource(R.string.pickup_code)) })
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.collect(pending, code); codeFor = null; code = "" }) { Text(stringResource(R.string.confirm)) }
+            },
+            dismissButton = { TextButton(onClick = { codeFor = null; code = "" }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
+
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Base64Image(bag.photoBase64, Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)))
+        }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(bag.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.pickup_window, bag.pickupStart.dm(), bag.pickupStart.hm(), bag.pickupEnd.hm()))
+                    Text(stringResource(R.string.price_eur, bag.price), fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.stock, bag.quantityLeft, bag.quantityTotal), style = MaterialTheme.typography.bodySmall)
+                }
+                IconButton(onClick = { onEditBag(bag.id) }) { Icon(Icons.Default.Edit, stringResource(R.string.edit_bag)) }
+            }
+        }
+        if (bag.description.isNotBlank()) item { Text(bag.description, style = MaterialTheme.typography.bodyMedium) }
+        ui.error?.let { err -> item { Text(stringResource(err), color = MaterialTheme.colorScheme.error) } }
+        item {
+            HorizontalDivider()
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.reservations_title, ui.reservations.size), style = MaterialTheme.typography.titleMedium)
+        }
+        if (ui.reservations.isEmpty()) {
+            item { Text(stringResource(R.string.no_reservations), color = MaterialTheme.colorScheme.outline) }
+        }
+        items(ui.reservations, key = { it.id }) { r ->
+            ReservationCard(r, ui.customers[r.customerId], onCollect = { codeFor = r.id })
+        }
+    }
+}
+
+/** Eén reservatie met de gegevens van de klant (naam, e-mail, telefoon). */
+@Composable
+private fun ReservationCard(r: Reservation, customer: UserProfile?, onCollect: () -> Unit) {
+    val expired = r.status == "reserved" && r.pickupEnd.isPast()
+    val open = r.status == "reserved" && !expired
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = if (open) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else CardDefaults.cardColors()
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.Person, null, tint = MaterialTheme.colorScheme.primary)
+                Text(
+                    customer?.name?.ifBlank { null } ?: stringResource(R.string.unknown_customer),
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)
+                )
+                Text("${r.quantity}×", style = MaterialTheme.typography.titleMedium)
+            }
+            customer?.email?.takeIf { it.isNotBlank() }?.let {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Email, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline)
+                    Text(it, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            customer?.phone?.takeIf { it.isNotBlank() }?.let {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Phone, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline)
+                    Text(it, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            Text(
+                stringResource(R.string.reserved_at, r.createdAt.dm(), r.createdAt.hm()),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(statusRes(r.status, expired)), Modifier.weight(1f),
+                    color = if (expired) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+                )
+                if (open) Button(onClick = onCollect) { Text(stringResource(R.string.mark_collected)) }
             }
         }
     }

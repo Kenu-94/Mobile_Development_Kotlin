@@ -87,6 +87,15 @@ class DataRepository(private val db: FirebaseFirestore) {
         db.collection("reservations").whereEqualTo("storeId", storeId).snapshots()
             .map { it.toObjects(Reservation::class.java) }
 
+    //alle reservaties van één pakket (voor de handelaar)
+    fun reservationsOfBag(bagId: String): Flow<List<Reservation>> =
+        db.collection("reservations").whereEqualTo("bagId", bagId).snapshots()
+            .map { it.toObjects(Reservation::class.java) }
+
+    //profiel (naam, e-mail, telefoon) van een gebruiker, bv. de klant die reserveerde
+    suspend fun userProfile(uid: String): UserProfile? =
+        db.collection("users").document(uid).get().await().toObject(UserProfile::class.java)
+
     //alle reservaties van een klant ophalen
     fun reservationsOfCustomer(uid: String): Flow<List<Reservation>> =
         db.collection("reservations").whereEqualTo("customerId", uid).snapshots()

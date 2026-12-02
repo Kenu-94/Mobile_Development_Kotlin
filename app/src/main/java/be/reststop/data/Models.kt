@@ -25,6 +25,14 @@ data class Store(
         get() = email.takeIf { it.isNotBlank() && (showEmail || phone.isNullOrBlank()) }
 }
 
+// Firestore: users/{uid}. Profiel van een gebruiker (klant of handelaar).
+data class UserProfile(
+    val name: String = "",
+    val email: String = "",
+    val phone: String = "",
+    val role: String = ""
+)
+
 // Firestore: bags/{bagId}. storeName, category en location zijn bewust gekopieerd.
 //dit is wat je kan bestellen
 data class Bag(
