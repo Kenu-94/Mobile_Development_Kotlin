@@ -396,13 +396,15 @@ fun StoreDetailScreen(onOpenBag: (String) -> Unit) {
                 interactive = false
             )
 
-            if (store.email.isNotBlank() || !store.phone.isNullOrBlank()) {
+            // E-mail enkel als de handelaar dat wil (of als er geen telefoonnummer is).
+            val visibleEmail = store.visibleEmail
+            if (visibleEmail != null || !store.phone.isNullOrBlank()) {
                 HorizontalDivider()
                 Text(stringResource(R.string.store_contact), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                if (store.email.isNotBlank()) {
+                if (visibleEmail != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Email, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                        Text(store.email, style = MaterialTheme.typography.bodyMedium)
+                        Text(visibleEmail, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 if (!store.phone.isNullOrBlank()) {

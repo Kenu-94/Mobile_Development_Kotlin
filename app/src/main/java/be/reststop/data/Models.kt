@@ -16,8 +16,14 @@ data class Store(
     val postcode: String = "",
     val city: String = "",
     val email: String = "",
-    val phone: String? = null
-)
+    val phone: String? = null,
+    // Mag de klant het e-mailadres zien? Zonder telefoonnummer is het e-mailadres altijd zichtbaar.
+    val showEmail: Boolean = true
+) {
+    /** E-mailadres dat klanten te zien krijgen (null = verborgen). */
+    val visibleEmail: String?
+        get() = email.takeIf { it.isNotBlank() && (showEmail || phone.isNullOrBlank()) }
+}
 
 // Firestore: bags/{bagId}. storeName, category en location zijn bewust gekopieerd.
 //dit is wat je kan bestellen
@@ -59,7 +65,7 @@ data class Reservation(
 fun Store.toMap(): Map<String, Any?> = mapOf(
     "ownerId" to ownerId, "name" to name, "category" to category, "location" to location,
     "address" to address, "postcode" to postcode, "city" to city,
-    "email" to email, "phone" to phone
+    "email" to email, "phone" to phone, "showEmail" to (showEmail || phone.isNullOrBlank())
 )
 
 fun Bag.toMap(): Map<String, Any> = mapOf(

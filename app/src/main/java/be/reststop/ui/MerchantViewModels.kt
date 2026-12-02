@@ -25,6 +25,8 @@ data class StoreUiState(
     val city: String = "",
     val email: String = "",
     val phone: String = "",
+    // Keuze van de handelaar; zonder telefoonnummer is het e-mailadres altijd zichtbaar.
+    val showEmail: Boolean = false,
     val lat: Double? = null,
     val lon: Double? = null,
     val geocoding: Boolean = false,
@@ -70,6 +72,7 @@ class StoreViewModel(private val c: AppContainer) : ViewModel() {
         postcode = s.postcode, city = s.city,
         email = if (s.email.isNotBlank()) s.email else loginEmail,
         phone = s.phone.orEmpty(),
+        showEmail = s.showEmail,
         lat = s.location.latitude, lon = s.location.longitude,
         hasStore = true, editing = false
     )
@@ -105,6 +108,7 @@ class StoreViewModel(private val c: AppContainer) : ViewModel() {
     fun onCity(v: String) = _ui.update { it.copy(city = v, addressEdited = true, saved = false) }
     fun onEmail(v: String) = _ui.update { it.copy(email = v, saved = false) }
     fun onPhone(v: String) = _ui.update { it.copy(phone = v, saved = false) }
+    fun onShowEmail(v: Boolean) = _ui.update { it.copy(showEmail = v, saved = false) }
 
     /** Getypt adres opzoeken en de pin op de kaart daar zetten (forward geocoding). */
     fun findAddressOnMap() {
@@ -156,6 +160,14 @@ class StoreViewModel(private val c: AppContainer) : ViewModel() {
         if (before.name.isBlank() || before.street.isBlank() || before.city.isBlank()) {
             _ui.update { it.copy(error = R.string.err_required) }; return
         }
+        // Klanten moeten de winkel kunnen contacteren: telefoon of e-mail (minstens één van beide).
+        val mail = before.email.trim()
+        if (before.phone.isBlank() && mail.isBlank()) {
+            _ui.update { it.copy(error = R.string.err_contact_required) }; return
+        }
+        if (mail.isNotBlank() && !android.util.Patterns.EMAIL_ADDRESS.matcher(mail).matches()) {
+            _ui.update { it.copy(error = R.string.err_invalid_email) }; return
+        }
         if (before.saving) return
         viewModelScope.launch {
             _ui.update { it.copy(saving = true, error = null) }
@@ -178,7 +190,9 @@ class StoreViewModel(private val c: AppContainer) : ViewModel() {
                     postcode = s.postcode.trim(),
                     city = s.city.trim(),
                     email = s.email.trim(),
-                    phone = s.phone.trim().ifBlank { null }
+                    phone = s.phone.trim().ifBlank { null },
+                    // zonder telefoonnummer moet het e-mailadres zichtbaar zijn
+                    showEmail = s.showEmail || s.phone.isBlank()
                 )
                 c.data.saveStore(store)
                 savedStore = store

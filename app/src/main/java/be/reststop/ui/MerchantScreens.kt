@@ -131,15 +131,28 @@ fun StoreScreen() {
         OutlinedButton(onClick = vm::findAddressOnMap, enabled = !ui.geocoding && !ui.saving, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.find_address_on_map))
         }
+        Text(stringResource(R.string.store_contact), style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(
+            ui.phone, vm::onPhone, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text(stringResource(R.string.store_phone)) },
+            supportingText = { Text(stringResource(R.string.store_phone_hint)) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
+        )
+        // E-mailadres komt van de login; de handelaar kiest of klanten het zien.
         OutlinedTextField(
             ui.email, vm::onEmail, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text(stringResource(R.string.store_email)) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
         )
-        OutlinedTextField(
-            ui.phone, vm::onPhone, Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text(stringResource(R.string.store_phone)) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
+        val phoneGiven = ui.phone.isNotBlank()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.show_email_to_customers), Modifier.weight(1f))
+            // Zonder telefoonnummer staat de schakelaar vast op "aan".
+            Switch(checked = ui.showEmail || !phoneGiven, onCheckedChange = vm::onShowEmail, enabled = phoneGiven)
+        }
+        if (!phoneGiven) Text(
+            stringResource(R.string.email_always_visible), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.outline
         )
         ui.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
         if (ui.saving) {
@@ -183,6 +196,15 @@ private fun StoreOverview(ui: StoreUiState, onEdit: () -> Unit, onDelete: () -> 
                     Text(
                         listOf(ui.street, listOf(ui.postcode, ui.city).filter { it.isNotBlank() }.joinToString(" "))
                             .filter { it.isNotBlank() }.joinToString(", "),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    // Contactgegevens zoals de klant ze ziet
+                    if (ui.phone.isNotBlank()) Text(stringResource(R.string.contact_phone, ui.phone), style = MaterialTheme.typography.bodySmall)
+                    if (ui.email.isNotBlank()) Text(
+                        stringResource(
+                            if (ui.showEmail || ui.phone.isBlank()) R.string.contact_email_visible else R.string.contact_email_hidden,
+                            ui.email
+                        ),
                         style = MaterialTheme.typography.bodySmall
                     )
                 }

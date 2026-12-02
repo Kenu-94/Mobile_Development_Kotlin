@@ -109,6 +109,13 @@
     <string name="store_email">E-mailadres winkel</string>
     <string name="store_phone">Telefoonnummer (optioneel)</string>
     <string name="store_contact">Contactgegevens</string>
+    <string name="store_phone_hint">Zichtbaar voor klanten</string>
+    <string name="show_email_to_customers">Toon mijn e-mailadres aan klanten</string>
+    <string name="email_always_visible">Zonder telefoonnummer is je e-mailadres altijd zichtbaar voor klanten, zodat ze je kunnen bereiken.</string>
+    <string name="contact_phone">Tel: %1$s</string>
+    <string name="contact_email_visible">E-mail: %1$s (zichtbaar voor klanten)</string>
+    <string name="contact_email_hidden">E-mail: %1$s (verborgen voor klanten)</string>
+    <string name="err_contact_required">Geef een telefoonnummer of een e-mailadres op, zodat klanten je kunnen bereiken.</string>
     <string name="available_bags">Beschikbare pakketten</string>
     <string name="no_store_bags">Deze winkel heeft momenteel geen beschikbare pakketten.</string>
     <string name="store_not_found">Deze winkel werd niet gevonden.</string>
