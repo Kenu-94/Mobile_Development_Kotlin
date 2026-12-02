@@ -119,6 +119,10 @@
     <string name="postcode">Postcode</string>
     <string name="city">Gemeente</string>
     <string name="store_saved">Winkel opgeslagen.</string>
+    <string name="edit_store">Winkel bewerken</string>
+    <string name="delete">Verwijderen</string>
+    <string name="delete_store_title">Winkel verwijderen</string>
+    <string name="delete_store_text">Je winkel wordt verwijderd en al je pakketten gaan offline. Bestaande reservaties blijven bewaard.</string>
     <string name="create_store_first">Maak eerst je winkel aan voor je pakketten kan aanbieden.</string>
     <string name="go_to_store">Naar mijn winkel</string>
     <string name="new_bag">Nieuw pakket</string>

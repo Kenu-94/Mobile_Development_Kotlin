@@ -17,6 +17,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -99,6 +101,11 @@ fun StoreScreen() {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
+    // Winkel bestaat al en we zijn niet aan het bewerken: overzicht tonen.
+    if (ui.hasStore && !ui.editing) {
+        StoreOverview(ui, onEdit = vm::startEdit, onDelete = vm::delete)
+        return
+    }
     val pins = if (ui.lat != null && ui.lon != null) listOf(MapPin("store", ui.lat!!, ui.lon!!, ui.name)) else emptyList()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(ui.name, vm::onName, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.store_name)) })
@@ -135,9 +142,66 @@ fun StoreScreen() {
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
         )
         ui.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+        if (ui.saving) {
+            CircularProgressIndicator()
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Bij een bestaande winkel kan je het bewerken annuleren.
+                if (ui.hasStore) OutlinedButton(onClick = vm::cancelEdit, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.cancel))
+                }
+                Button(onClick = vm::save, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.save)) }
+            }
+        }
+    }
+}
+
+/** Overzicht van de opgeslagen winkel: naam groot, adres klein, potlood en vuilbak. */
+@Composable
+private fun StoreOverview(ui: StoreUiState, onEdit: () -> Unit, onDelete: () -> Unit) {
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.delete_store_title)) },
+            text = { Text(stringResource(R.string.delete_store_text)) },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = false; onDelete() }) {
+                    Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (ui.saved) Text(stringResource(R.string.store_saved), color = MaterialTheme.colorScheme.primary)
-        if (ui.saving) CircularProgressIndicator() else Button(onClick = vm::save, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.save))
+        Card(Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(ui.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text(stringResource(categoryRes(ui.category)), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        listOf(ui.street, listOf(ui.postcode, ui.city).filter { it.isNotBlank() }.joinToString(" "))
+                            .filter { it.isNotBlank() }.joinToString(", "),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                IconButton(onClick = onEdit, enabled = !ui.deleting) {
+                    Icon(Icons.Default.Edit, stringResource(R.string.edit_store))
+                }
+                IconButton(onClick = { confirmDelete = true }, enabled = !ui.deleting) {
+                    Icon(Icons.Default.Delete, stringResource(R.string.delete_store_title), tint = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+        if (ui.deleting) LinearProgressIndicator(Modifier.fillMaxWidth())
+        ui.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+        if (ui.lat != null && ui.lon != null) {
+            OsmMap(
+                Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(12.dp)),
+                center = LatLon(ui.lat, ui.lon), zoom = 16.0,
+                pins = listOf(MapPin("store", ui.lat, ui.lon, ui.name)), interactive = false
+            )
         }
     }
 }

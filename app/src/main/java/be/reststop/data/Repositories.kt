@@ -100,6 +100,31 @@ class DataRepository(private val db: FirebaseFirestore) {
     //winkel oplslaan
     suspend fun saveStore(store: Store) {
         db.collection("stores").document(store.ownerId).set(store.toMap()).await()
+        syncStoreToBags(store)
+    }
+
+    // Naam, categorie en locatie staan ook gekopieerd in elk pakket (voor de lijsten van de klanten).
+    // Na het aanpassen van de winkel zetten we die kopieën gelijk.
+    private suspend fun syncStoreToBags(store: Store) {
+        val bags = db.collection("bags").whereEqualTo("storeId", store.ownerId).get().await()
+        if (bags.isEmpty) return
+        val batch = db.batch()
+        bags.documents.forEach {
+            batch.update(
+                it.reference,
+                mapOf<String, Any>("storeName" to store.name, "category" to store.category, "location" to store.location)
+            )
+        }
+        batch.commit().await()
+    }
+
+    // Winkel verwijderen: alle pakketten gaan offline (bestaande reservaties blijven bewaard).
+    suspend fun deleteStore(storeId: String) {
+        val bags = db.collection("bags").whereEqualTo("storeId", storeId).get().await()
+        val batch = db.batch()
+        bags.documents.forEach { batch.update(it.reference, "active", false) }
+        batch.delete(db.collection("stores").document(storeId))
+        batch.commit().await()
     }
 
     // ---- Pakketten ----

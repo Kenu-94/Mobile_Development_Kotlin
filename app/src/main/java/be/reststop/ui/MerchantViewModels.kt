@@ -32,6 +32,11 @@ data class StoreUiState(
     val addressEdited: Boolean = false,
     val saving: Boolean = false,
     val saved: Boolean = false,
+    // true = er bestaat al een opgeslagen winkel (dan tonen we eerst het overzicht)
+    val hasStore: Boolean = false,
+    // true = het formulier is open (nieuwe winkel of op het potlood geklikt)
+    val editing: Boolean = true,
+    val deleting: Boolean = false,
     @StringRes val error: Int? = null
 )
 
@@ -41,22 +46,54 @@ class StoreViewModel(private val c: AppContainer) : ViewModel() {
     private val _ui = MutableStateFlow(StoreUiState())
     val ui: StateFlow<StoreUiState> = _ui.asStateFlow()
 
+    // De laatst opgeslagen winkel: om "Annuleren" bij het bewerken te kunnen terugdraaien.
+    private var savedStore: Store? = null
+
     init {
         viewModelScope.launch {
             try {
                 val s = c.data.store(uid)
+                savedStore = s
                 _ui.update {
-                    if (s == null) it.copy(loading = false, email = loginEmail)
-                    else it.copy(
-                        loading = false, name = s.name, category = s.category, street = s.address,
-                        postcode = s.postcode, city = s.city,
-                        email = if (s.email.isNotBlank()) s.email else loginEmail,
-                        phone = s.phone.orEmpty(),
-                        lat = s.location.latitude, lon = s.location.longitude
-                    )
+                    if (s == null) it.copy(loading = false, email = loginEmail, hasStore = false, editing = true)
+                    else fromStore(s).copy(loading = false)
                 }
             } catch (e: Exception) {
                 _ui.update { it.copy(loading = false, error = e.toMessageRes()) }
+            }
+        }
+    }
+
+    /** Formulier vullen met een opgeslagen winkel (overzicht tonen, niet in bewerkmodus). */
+    private fun fromStore(s: Store) = StoreUiState(
+        loading = false, name = s.name, category = s.category, street = s.address,
+        postcode = s.postcode, city = s.city,
+        email = if (s.email.isNotBlank()) s.email else loginEmail,
+        phone = s.phone.orEmpty(),
+        lat = s.location.latitude, lon = s.location.longitude,
+        hasStore = true, editing = false
+    )
+
+    /** Potlood: het formulier openen. */
+    fun startEdit() = _ui.update { it.copy(editing = true, saved = false, error = null) }
+
+    /** Annuleren: wijzigingen weggooien en terug naar het overzicht. */
+    fun cancelEdit() {
+        val s = savedStore ?: return
+        _ui.value = fromStore(s)
+    }
+
+    /** Vuilbak: winkel verwijderen, pakketten gaan offline. */
+    fun delete() {
+        if (_ui.value.deleting) return
+        viewModelScope.launch {
+            _ui.update { it.copy(deleting = true, error = null) }
+            try {
+                c.data.deleteStore(uid)
+                savedStore = null
+                _ui.value = StoreUiState(loading = false, email = loginEmail, hasStore = false, editing = true)
+            } catch (e: Exception) {
+                _ui.update { it.copy(deleting = false, error = e.toMessageRes()) }
             }
         }
     }
@@ -132,20 +169,21 @@ class StoreViewModel(private val c: AppContainer) : ViewModel() {
                     if (!found) _ui.update { it.copy(error = null) }
                 }
                 val s = _ui.value
-                c.data.saveStore(
-                    Store(
-                        ownerId = uid,
-                        name = s.name.trim(),
-                        category = s.category,
-                        location = GeoPoint(s.lat!!, s.lon!!),
-                        address = s.street.trim(),
-                        postcode = s.postcode.trim(),
-                        city = s.city.trim(),
-                        email = s.email.trim(),
-                        phone = s.phone.trim().ifBlank { null }
-                    )
+                val store = Store(
+                    ownerId = uid,
+                    name = s.name.trim(),
+                    category = s.category,
+                    location = GeoPoint(s.lat!!, s.lon!!),
+                    address = s.street.trim(),
+                    postcode = s.postcode.trim(),
+                    city = s.city.trim(),
+                    email = s.email.trim(),
+                    phone = s.phone.trim().ifBlank { null }
                 )
-                _ui.update { it.copy(saved = true) }
+                c.data.saveStore(store)
+                savedStore = store
+                // Na het opslaan: terug naar het overzicht (kaartje met naam en adres).
+                _ui.value = fromStore(store).copy(saved = true)
             } catch (e: Exception) {
                 _ui.update { it.copy(error = e.toMessageRes()) }
             } finally {
