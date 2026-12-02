@@ -2,6 +2,7 @@ package be.reststop.data
 
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.Exclude
 import com.google.firebase.firestore.GeoPoint
 //models aanmaken
 //alle omzetting van onze modellen voor room/firestore
@@ -20,7 +21,8 @@ data class Store(
     // Mag de klant het e-mailadres zien? Zonder telefoonnummer is het e-mailadres altijd zichtbaar.
     val showEmail: Boolean = true
 ) {
-    /** E-mailadres dat klanten te zien krijgen (null = verborgen). */
+    /** E-mailadres dat klanten te zien krijgen (null = verborgen). Niet opgeslagen in Firestore. */
+    @get:Exclude
     val visibleEmail: String?
         get() = email.takeIf { it.isNotBlank() && (showEmail || phone.isNullOrBlank()) }
 }
