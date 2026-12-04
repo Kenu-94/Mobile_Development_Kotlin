@@ -336,7 +336,7 @@ fun MyBagsScreen(onNewBag: () -> Unit, onEditBag: (String) -> Unit, onOpenBag: (
                             }
                             live.forEach { r ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    val resExpired = r.status == "reserved" && r.pickupEnd.isPast()
+                                    val resExpired = r.status == "expired" || r.isOverdue()
                                     Text("${r.quantity}× · ${stringResource(statusRes(r.status, resExpired))}", Modifier.weight(1f))
                                     if (r.status == "reserved" && !resExpired) TextButton(onClick = { codeFor = r.id }) { Text(stringResource(R.string.mark_collected)) }
                                 }
@@ -418,7 +418,7 @@ fun MerchantBagDetailScreen(onEditBag: (String) -> Unit) {
 /** Eén reservatie met de gegevens van de klant (naam, e-mail, telefoon). */
 @Composable
 private fun ReservationCard(r: Reservation, customer: UserProfile?, onCollect: () -> Unit) {
-    val expired = r.status == "reserved" && r.pickupEnd.isPast()
+    val expired = r.status == "expired" || r.isOverdue()
     val open = r.status == "reserved" && !expired
     Card(
         Modifier.fillMaxWidth(),

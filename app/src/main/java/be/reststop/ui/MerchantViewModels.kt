@@ -243,6 +243,37 @@ class MyBagsViewModel(private val c: AppContainer) : ViewModel() {
         MyBagsUiState(loading = list == null, hasStore = store, items = list.orEmpty(), error = err)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MyBagsUiState())
 
+    // Wat al naar Firestore gestuurd is, zodat we het niet elke minuut opnieuw sturen.
+    private val expiredRes = mutableSetOf<String>()
+    private val expiredBags = mutableSetOf<String>()
+
+    init {
+        // Meteen en daarna elke minuut: is het ophaalvenster voorbij en werd er niet opgehaald,
+        // dan wordt de reservatie geannuleerd en gaat het pakket offline (klanten zien het niet meer).
+        viewModelScope.launch {
+            combine(items.filterNotNull(), minuteTicker()) { list, _ -> list }.collect { list ->
+                val res = list.flatMap { it.reservations }.filter { it.isOverdue() && it.id !in expiredRes }.map { it.id }
+                val bags = list.map { it.bag }.filter { it.isOverdue() && it.id !in expiredBags }.map { it.id }
+                expire(res, bags)
+            }
+        }
+    }
+
+    private fun expire(res: List<String>, bags: List<String>) {
+        if (res.isEmpty() && bags.isEmpty()) return
+        expiredRes += res
+        expiredBags += bags
+        viewModelScope.launch {
+            try {
+                c.data.expireOverdue(res, bags)
+            } catch (_: Exception) {
+                // bv. geen netwerk: bij de volgende controle opnieuw proberen
+                expiredRes -= res.toSet()
+                expiredBags -= bags.toSet()
+            }
+        }
+    }
+
     fun refreshStore() {
         viewModelScope.launch {
             try { hasStore.value = c.data.store(uid) != null } catch (_: Exception) {}
