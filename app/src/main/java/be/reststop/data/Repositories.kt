@@ -198,7 +198,9 @@ class DataRepository(private val db: FirebaseFirestore) {
             //gegevns van de pakket opahlen binnen deze transactie
             val left = snap.getLong("quantityLeft") ?: 0L
             //checken hoevele van die pakket nog over is
-            if (left < quantity || snap.getBoolean("active") == false) throw SoldOutException()
+            //ophaalvenster al voorbij? dan kan je niet meer reserveren
+            val ended = (snap.getTimestamp("pickupEnd")?.toDate()?.time ?: 0L) < System.currentTimeMillis()
+            if (left < quantity || snap.getBoolean("active") == false || ended) throw SoldOutException()
             tx.update(bagRef, "quantityLeft", left - quantity)
            //we passen de voorraad aan want we gaan reserveen
             tx.set(
@@ -231,6 +233,17 @@ class DataRepository(private val db: FirebaseFirestore) {
             tx.update(bagRef, "quantityLeft", FieldValue.increment(r.getLong("quantity") ?: 1L))
             Unit
         }.await()
+    }
+
+    // Ophaalvenster voorbij en niet opgehaald: reservaties automatisch annuleren (status "expired")
+    // en verlopen pakketten offline zetten, zodat klanten ze niet meer zien.
+    // De voorraad gaat niet terug omhoog: het pakket kan toch niet meer opgehaald worden.
+    suspend fun expireOverdue(reservationIds: Collection<String>, bagIds: Collection<String> = emptyList()) {
+        if (reservationIds.isEmpty() && bagIds.isEmpty()) return
+        val batch = db.batch()
+        reservationIds.forEach { batch.update(db.collection("reservations").document(it), "status", "expired") }
+        bagIds.forEach { batch.update(db.collection("bags").document(it), "active", false) }
+        batch.commit().await()
     }
 
     //gwnr eservatie wordt opgehaald
