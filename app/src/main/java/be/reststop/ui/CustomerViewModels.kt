@@ -210,6 +210,9 @@ class OrdersViewModel(private val c: AppContainer) : ViewModel() {
     private val _error = MutableStateFlow<Int?>(null)
     val error: StateFlow<Int?> = _error.asStateFlow()
 
+    // reservaties die we al als verlopen doorgestuurd hebben
+    private val expired = mutableSetOf<String>()
+
     init {
         val uid = c.auth.currentUser?.uid
         if (uid != null) {
@@ -223,6 +226,20 @@ class OrdersViewModel(private val c: AppContainer) : ViewModel() {
                     }
                     .catch { e -> _error.value = e.toMessageRes() }
                     .collect { list -> c.room.reservationDao().replaceAll(list.map { it.toCached() }) }
+            }
+            // Meteen en daarna elke minuut: reservaties waarvan het ophaalvenster voorbij is
+            // en die niet opgehaald werden, worden automatisch geannuleerd.
+            viewModelScope.launch {
+                combine(c.room.reservationDao().all(), minuteTicker()) { list, _ -> list }.collect { list ->
+                    val overdue = list.filter { it.status == "reserved" && it.pickupEnd.isPast() && it.id !in expired }
+                        .map { it.id }
+                    if (overdue.isEmpty() || c.auth.currentUser?.uid != uid) return@collect
+                    expired += overdue
+                    viewModelScope.launch {
+                        try { c.data.expireOverdue(overdue) }
+                        catch (_: Exception) { expired -= overdue.toSet() } // bv. offline: later opnieuw proberen
+                    }
+                }
             }
         }
     }

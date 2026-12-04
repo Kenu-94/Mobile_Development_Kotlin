@@ -485,7 +485,7 @@ private fun OrderCard(order: CachedReservation, onOpenStore: (String) -> Unit, o
                 stringResource(R.string.order_total, order.price * order.quantity),
                 style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold
             )
-            val expired = order.status == "reserved" && order.pickupEnd.isPast()
+            val expired = order.status == "expired" || (order.status == "reserved" && order.pickupEnd.isPast())
             Text(stringResource(R.string.pickup_window, order.pickupStart.dm(), order.pickupStart.hm(), order.pickupEnd.hm()))
             Text(
                 stringResource(statusRes(order.status, expired)),

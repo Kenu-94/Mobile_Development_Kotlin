@@ -198,7 +198,9 @@ class DataRepository(private val db: FirebaseFirestore) {
             //gegevns van de pakket opahlen binnen deze transactie
             val left = snap.getLong("quantityLeft") ?: 0L
             //checken hoevele van die pakket nog over is
-            if (left < quantity || snap.getBoolean("active") == false) throw SoldOutException()
+            //ophaalvenster al voorbij? dan kan je niet meer reserveren
+            val ended = (snap.getTimestamp("pickupEnd")?.toDate()?.time ?: 0L) < System.currentTimeMillis()
+            if (left < quantity || snap.getBoolean("active") == false || ended) throw SoldOutException()
             tx.update(bagRef, "quantityLeft", left - quantity)
            //we passen de voorraad aan want we gaan reserveen
             tx.set(
