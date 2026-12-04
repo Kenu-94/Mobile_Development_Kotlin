@@ -8,7 +8,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import be.reststop.data.Bag
 import be.reststop.data.QuantityBelowReservedException
+import be.reststop.data.Reservation
 import be.reststop.data.SoldOutException
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.Timestamp
@@ -17,6 +19,9 @@ import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -57,8 +62,9 @@ fun categoryRes(key: String): Int = when (key) {
 fun statusRes(key: String, expired: Boolean = false): Int = when {
     key == "collected" -> R.string.status_collected
     key == "cancelled" -> R.string.status_cancelled
-    // gereserveerd, maar het ophaalvenster is voorbij en het pakket werd niet opgehaald
-    expired -> R.string.status_expired
+    // automatisch geannuleerd omdat het ophaalvenster voorbij is en het pakket niet opgehaald werd
+    // (of nog "reserved" maar al voorbij, tot de annulering in Firestore staat)
+    key == "expired" || expired -> R.string.status_expired
     else -> R.string.status_reserved
 }
 //vanuit de current context wordt de appcontainer gebruikt dat in de tresstop)app gemaakt werd
@@ -92,6 +98,17 @@ fun Long.dm(): String = SimpleDateFormat("EEE d/MM", Locale.getDefault()).format
 //is het ophaalvenster voorbij?
 fun Timestamp.isPast(): Boolean = toDate().time < System.currentTimeMillis()
 fun Long.isPast(): Boolean = this < System.currentTimeMillis()
+//gereserveerd, maar het ophaalvenster is voorbij zonder dat het pakket opgehaald werd -> moet geannuleerd worden
+fun Reservation.isOverdue(): Boolean = status == "reserved" && pickupEnd.isPast()
+//pakket staat nog online, maar het ophaalvenster is voorbij -> moet offline
+fun Bag.isOverdue(): Boolean = active && pickupEnd.isPast()
+//geeft meteen en daarna elke minuut een signaal, zodat we verlopen reservaties ook opmerken terwijl een scherm openstaat
+fun minuteTicker(): Flow<Unit> = flow {
+    while (true) {
+        emit(Unit)
+        delay(60_000L)
+    }
+}
 //zodat de app de tijdstippen juist op een uniforme manier tonen
 
 // Maakt een ViewModelProvider.Factory zonder boilerplate.

@@ -233,6 +233,17 @@ class DataRepository(private val db: FirebaseFirestore) {
         }.await()
     }
 
+    // Ophaalvenster voorbij en niet opgehaald: reservaties automatisch annuleren (status "expired")
+    // en verlopen pakketten offline zetten, zodat klanten ze niet meer zien.
+    // De voorraad gaat niet terug omhoog: het pakket kan toch niet meer opgehaald worden.
+    suspend fun expireOverdue(reservationIds: Collection<String>, bagIds: Collection<String> = emptyList()) {
+        if (reservationIds.isEmpty() && bagIds.isEmpty()) return
+        val batch = db.batch()
+        reservationIds.forEach { batch.update(db.collection("reservations").document(it), "status", "expired") }
+        bagIds.forEach { batch.update(db.collection("bags").document(it), "active", false) }
+        batch.commit().await()
+    }
+
     //gwnr eservatie wordt opgehaald
     suspend fun markCollected(reservationId: String) {
         db.collection("reservations").document(reservationId).update("status", "collected").await()
