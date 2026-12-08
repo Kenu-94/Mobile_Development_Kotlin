@@ -1,11 +1,11 @@
 Nog aan werken:
-- Misschien is dit alleen bij mij, maar als een winkel iets post kunnen de klanten dit niet direct zien die nieuwe pakketten en moet die uit en terug op het app gaan
-- Als de tijdstip van een reservatie voorbij is en nog niet opgehaald is == bij klant en handelaar annuleren,  auto offline
+
+- offline/onine knop verbeteren, na het niet ophalen wordt teurg in stock gedana en moet die online/offlien knop terug verschijnen (auto offline)
 - Niet groen maken??
 - Dat handelaar de pakektne ophaaltijd kan verlengne als die wilt (niet verkotren!!!)
-- De pakketne bevatten niet alleen een tijd maar ook datum??
 - Dat de klant een handelaa rkan opzoejen via de zoekbalk? 
 - De bestelinngen van de kalnt hisotry en nu, beter afsheiding dat het duidelijekr is door een ebter streep tusen elkaar ofso
+- winkels kunnen allergiene aanduiden van een pakket (niet veprlicht) en klantne kunnen via allergene filterne
 
 
 opgelost:
@@ -24,4 +24,6 @@ opgelost:
 - Als een reservatie is opgehaald en klaar is, staat bij de winkel nog steeds de knop online/offline terwijl het al gedaan is
 - Klant -> Eigen pagina
 - Winkel => eigen pagina
-
+- Als de tijdstip van een reservatie voorbij is en nog niet opgehaald is == bij klant en handelaar annuleren,  auto offline
+- Misschien is dit alleen bij mij, maar als een winkel iets post kunnen de klanten dit niet direct zien die nieuwe pakketten en moet die uit en terug op het app gaan
+- De pakketne bevatten niet alleen een tijd maar ook datum??
