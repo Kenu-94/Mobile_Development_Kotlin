@@ -22,13 +22,18 @@ data class HomeUiState(
     val city: String? = null,
     val locating: Boolean = false,
     val items: List<BagItem> = emptyList(),
+    val unverifiedItems: List<BagItem> = emptyList(),
     val matchingStores: List<Store> = emptyList(),
     val maxKm: Int? = null,
     val category: String? = null,
+    val selectedAllergens: Set<String> = emptySet(),
+    val selectedDietary: Set<String> = emptySet(),
     val searchQuery: String = "",
     val searchTab: SearchTab = SearchTab.PRODUCTS,
     @StringRes val error: Int? = null
-)
+) {
+    val hasDietaryFilterActive: Boolean get() = selectedAllergens.isNotEmpty() || selectedDietary.isNotEmpty()
+}
 
 /** Gedeeld door de tabbladen Ontdekken en Kaart. */
 class HomeViewModel(private val c: AppContainer) : ViewModel() {
@@ -36,7 +41,12 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         val city: String? = null, val locating: Boolean = false, val error: Int? = null,
         val bagsError: Int? = null
     )
-    private data class Filters(val maxKm: Int? = null, val category: String? = null)
+    private data class Filters(
+        val maxKm: Int? = null,
+        val category: String? = null,
+        val selectedAllergens: Set<String> = emptySet(),
+        val selectedDietary: Set<String> = emptySet()
+    )
 
     private val meta = MutableStateFlow(Meta())
     private val location = MutableStateFlow<LatLon?>(null)
@@ -60,26 +70,55 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val baseState = combine(bags, location, filters, meta) { list, loc, f, m ->
-        val items = list.orEmpty().mapNotNull { bag ->
+        val hasDietaryFilter = f.selectedAllergens.isNotEmpty() || f.selectedDietary.isNotEmpty()
+
+        val verifiedList = mutableListOf<BagItem>()
+        val unverifiedList = mutableListOf<BagItem>()
+
+        list.orEmpty().forEach { bag ->
             val km = loc?.let {
                 OsmGeoPoint(it.lat, it.lon)
                     .distanceToAsDouble(OsmGeoPoint(bag.location.latitude, bag.location.longitude)) / 1000.0
             }
-            when {
-                f.maxKm != null && km != null && km > f.maxKm -> null
-                f.category != null && bag.category != f.category -> null
-                else -> BagItem(bag, km)
+
+            val passesDistance = f.maxKm == null || (km != null && km <= f.maxKm)
+            val passesCategory = f.category == null || bag.category == f.category
+
+            if (passesDistance && passesCategory) {
+                val item = BagItem(bag, km)
+                if (!hasDietaryFilter) {
+                    verifiedList.add(item)
+                } else if (bag.hasDietaryInfo) {
+                    val avoidsAllergens = bag.allergens.none { it in f.selectedAllergens }
+                    val meetsDietaryPrefs = bag.dietaryPrefs.containsAll(f.selectedDietary)
+                    if (avoidsAllergens && meetsDietaryPrefs) {
+                        verifiedList.add(item)
+                    }
+                } else {
+                    unverifiedList.add(item)
+                }
             }
-        }.sortedWith(compareBy<BagItem, Double?>(nullsLast<Double>()) { it.distanceKm })
+        }
+
+        val sortedVerified = verifiedList.sortedWith(compareBy<BagItem, Double?>(nullsLast<Double>()) { it.distanceKm })
+        val sortedUnverified = unverifiedList.sortedWith(compareBy<BagItem, Double?>(nullsLast<Double>()) { it.distanceKm })
+
         HomeUiState(
             loading = list == null, location = loc, city = m.city, locating = m.locating,
-            items = items, maxKm = f.maxKm, category = f.category, error = m.error ?: m.bagsError
+            items = sortedVerified, unverifiedItems = sortedUnverified,
+            maxKm = f.maxKm, category = f.category,
+            selectedAllergens = f.selectedAllergens, selectedDietary = f.selectedDietary,
+            error = m.error ?: m.bagsError
         )
     }
 
     val uiState: StateFlow<HomeUiState> = combine(baseState, searchQuery, searchTab, stores) { state, query, tab, storeList ->
         val q = query.trim()
         val filteredBags = if (q.isBlank()) state.items else state.items.filter { item ->
+            item.bag.title.contains(q, ignoreCase = true) ||
+            item.bag.description.contains(q, ignoreCase = true)
+        }
+        val filteredUnverified = if (q.isBlank()) state.unverifiedItems else state.unverifiedItems.filter { item ->
             item.bag.title.contains(q, ignoreCase = true) ||
             item.bag.description.contains(q, ignoreCase = true)
         }
@@ -90,6 +129,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
         state.copy(
             items = filteredBags,
+            unverifiedItems = filteredUnverified,
             matchingStores = filteredStores,
             searchQuery = query,
             searchTab = tab
@@ -98,6 +138,21 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
     fun setMaxKm(km: Int?) = filters.update { it.copy(maxKm = km) }
     fun setCategory(cat: String?) = filters.update { it.copy(category = cat) }
+    fun toggleAllergenFilter(key: String) {
+        filters.update {
+            val set = if (key in it.selectedAllergens) it.selectedAllergens - key else it.selectedAllergens + key
+            it.copy(selectedAllergens = set)
+        }
+    }
+    fun toggleDietaryFilter(key: String) {
+        filters.update {
+            val set = if (key in it.selectedDietary) it.selectedDietary - key else it.selectedDietary + key
+            it.copy(selectedDietary = set)
+        }
+    }
+    fun clearDietaryFilters() {
+        filters.update { it.copy(selectedAllergens = emptySet(), selectedDietary = emptySet()) }
+    }
     fun setSearchQuery(q: String) { searchQuery.value = q }
     fun setSearchTab(tab: SearchTab) { searchTab.value = tab }
 
