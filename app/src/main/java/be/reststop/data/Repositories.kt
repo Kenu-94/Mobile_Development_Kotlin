@@ -1,5 +1,6 @@
 package be.reststop.data
 
+import android.util.Log
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
@@ -235,15 +236,50 @@ class DataRepository(private val db: FirebaseFirestore) {
         }.await()
     }
 
-    // Ophaalvenster voorbij en niet opgehaald: reservaties automatisch annuleren (status "expired")
-    // en verlopen pakketten offline zetten, zodat klanten ze niet meer zien.
-    // De voorraad gaat niet terug omhoog: het pakket kan toch niet meer opgehaald worden.
+    // Ophaalvenster voorbij en niet opgehaald: reservaties automatisch annuleren (status "expired"),
+    // gereserveerde voorraad atomisch terug bij het pakket optellen (quantityLeft) en verlopen pakketten offline zetten.
     suspend fun expireOverdue(reservationIds: Collection<String>, bagIds: Collection<String> = emptyList()) {
         if (reservationIds.isEmpty() && bagIds.isEmpty()) return
-        val batch = db.batch()
-        reservationIds.forEach { batch.update(db.collection("reservations").document(it), "status", "expired") }
-        bagIds.forEach { batch.update(db.collection("bags").document(it), "active", false) }
-        batch.commit().await()
+
+        for (resId in reservationIds) {
+            val resRef = db.collection("reservations").document(resId)
+            try {
+                db.runTransaction { tx ->
+                    val rSnap = tx.get(resRef)
+                    if (rSnap.getString("status") == "reserved") {
+                        val quantity = rSnap.getLong("quantity") ?: 1L
+                        val bagId = rSnap.getString("bagId")
+
+                        // Status van de reservatie bijwerken
+                        tx.update(resRef, "status", "expired")
+
+                        // Atomisch de gereserveerde voorraad teruggeven en het pakket offline zetten
+                        if (!bagId.isNullOrBlank()) {
+                            val bagRef = db.collection("bags").document(bagId)
+                            tx.update(
+                                bagRef, mapOf<String, Any>(
+                                    "quantityLeft" to FieldValue.increment(quantity),
+                                    "active" to false
+                                )
+                            )
+                        }
+                    }
+                    Unit
+                }.await()
+            } catch (e: Exception) {
+                Log.e("Reststop", "expireOverdue transaction error for $resId", e)
+            }
+        }
+
+        if (bagIds.isNotEmpty()) {
+            try {
+                val batch = db.batch()
+                bagIds.forEach { batch.update(db.collection("bags").document(it), "active", false) }
+                batch.commit().await()
+            } catch (e: Exception) {
+                Log.e("Reststop", "expireOverdue bag batch error", e)
+            }
+        }
     }
 
     //gwnr eservatie wordt opgehaald

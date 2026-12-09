@@ -81,8 +81,17 @@ fun MerchantApp(onLogout: () -> Unit) {
             if (isTab) NavigationBar {
                 tabs.forEach { t ->
                     NavigationBarItem(
-                        selected = route == t.route, onClick = { nav.goTab(t.route) },
-                        icon = { Icon(t.icon, null) }, label = { Text(stringResource(t.label)) }
+                        selected = route == t.route,
+                        onClick = { nav.goTab(t.route) },
+                        icon = { Icon(t.icon, null) },
+                        label = {
+                            Text(
+                                stringResource(t.label),
+                                maxLines = 1,
+                                softWrap = false,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
                     )
                 }
             }
