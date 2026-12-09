@@ -7,6 +7,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 //bevat 2 repo , authrepo en datarepo
@@ -110,6 +111,11 @@ class DataRepository(private val db: FirebaseFirestore) {
             .map { it.toObjects(Reservation::class.java) }
 
     // ---- Winkel ----
+    //alle winkels ophalen (voor het zoeken op handelaars)
+    fun allStores(): Flow<List<Store>> =
+        db.collection("stores").snapshots().map { it.toObjects(Store::class.java) }
+            .catch { emit(emptyList()) }
+
     //winkel ophalen via id
     suspend fun store(id: String): Store? =
         db.collection("stores").document(id).get().await().toObject(Store::class.java)

@@ -113,6 +113,13 @@
     <string name="status_expired">Geannuleerd – niet opgehaald</string>
     <string name="no_favorites">Nog geen favoriete winkels. Tik op het hartje bij een pakket.</string>
 
+    <!-- Zoeken -->
+    <string name="search_hint">Zoeken...</string>
+    <string name="search_tab_products">Pakketten</string>
+    <string name="search_tab_merchants">Handelaars</string>
+    <string name="no_product_results">Geen pakketten gevonden voor « %1$s »</string>
+    <string name="no_merchant_results">Geen handelaars gevonden voor « %1$s »</string>
+
     <!-- Handelaar -->
     <string name="tab_my_bags">Mijn pakketten</string>
     <string name="tab_my_store">Mijn winkel</string>
