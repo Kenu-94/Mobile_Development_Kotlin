@@ -46,8 +46,44 @@ data class LatLon(val lat: Double, val lon: Double)
 val DEFAULT_CENTER = LatLon(51.2194, 4.4025)
 //lisjt van categories dat de winkels kunnen gebruiken
 val CATEGORIES = listOf("bakery", "supermarket", "restaurant", "other")
-//methode, dat de  cateogries omzet naar string en,
-// ook de behorderen rescources erbij zet dat bij het tekst
+
+val ALLERGENS = listOf(
+    "gluten", "crustaceans", "eggs", "fish", "peanuts",
+    "soy", "milk", "nuts", "celery", "mustard",
+    "sesame", "sulfites", "lupin", "molluscs"
+)
+
+val DIETARY_PREFS = listOf(
+    "vegan", "vegetarian", "halal", "kosher", "alcohol_free",
+    "salty", "sweet", "spicy"
+)
+
+@StringRes
+fun dietaryRes(key: String): Int = when (key) {
+    "gluten" -> R.string.allergen_gluten
+    "crustaceans" -> R.string.allergen_crustaceans
+    "eggs" -> R.string.allergen_eggs
+    "fish" -> R.string.allergen_fish
+    "peanuts" -> R.string.allergen_peanuts
+    "soy" -> R.string.allergen_soy
+    "milk" -> R.string.allergen_milk
+    "nuts" -> R.string.allergen_nuts
+    "celery" -> R.string.allergen_celery
+    "mustard" -> R.string.allergen_mustard
+    "sesame" -> R.string.allergen_sesame
+    "sulfites" -> R.string.allergen_sulfites
+    "lupin" -> R.string.allergen_lupin
+    "molluscs" -> R.string.allergen_molluscs
+    "vegan" -> R.string.diet_vegan
+    "vegetarian" -> R.string.diet_vegetarian
+    "halal" -> R.string.diet_halal
+    "kosher" -> R.string.diet_kosher
+    "alcohol_free" -> R.string.diet_alcohol_free
+    "salty" -> R.string.feature_salty
+    "sweet" -> R.string.feature_sweet
+    "spicy" -> R.string.feature_spicy
+    else -> R.string.cat_other
+}
 
 @StringRes
 fun categoryRes(key: String): Int = when (key) {

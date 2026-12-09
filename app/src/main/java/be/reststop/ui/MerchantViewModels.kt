@@ -369,14 +369,14 @@ class MerchantBagDetailViewModel(private val c: AppContainer, handle: SavedState
 data class BagForm(
     val title: String, val description: String, val price: String, val original: String,
     val qty: String, val startMin: Int, val endMin: Int,
-    // middernacht van de ophaaldag (ms)
-    val dayMillis: Long
+    val dayMillis: Long,
+    val hasDietaryInfo: Boolean = false,
+    val allergens: Set<String> = emptySet(),
+    val dietaryPrefs: Set<String> = emptySet()
 )
 
 data class NewBagUiState(
-    // true = bestaand pakket wordt nog geladen (enkel bij bewerken)
     val loading: Boolean = false,
-    // ingevulde waarden van het bestaande pakket, om het formulier één keer te vullen
     val initial: BagForm? = null,
     val photoBase64: String = "",
     val photoLoading: Boolean = false,
@@ -385,7 +385,6 @@ data class NewBagUiState(
     @StringRes val error: Int? = null
 )
 
-/** bagId = null: nieuw pakket. Anders: bestaand pakket bewerken. */
 class NewBagViewModel(private val c: AppContainer, private val bagId: String? = null) : ViewModel() {
     private val uid = c.auth.currentUser?.uid.orEmpty()
     private val _ui = MutableStateFlow(NewBagUiState(loading = bagId != null))
@@ -405,7 +404,7 @@ class NewBagViewModel(private val c: AppContainer, private val bagId: String? = 
                             initial = BagForm(
                                 bag.title, bag.description, priceText(bag.price), priceText(bag.originalValue),
                                 bag.quantityTotal.toString(), minutesOfDay(bag.pickupStart), minutesOfDay(bag.pickupEnd),
-                                dayOf(bag.pickupStart)
+                                dayOf(bag.pickupStart), bag.hasDietaryInfo, bag.allergens.toSet(), bag.dietaryPrefs.toSet()
                             )
                         )
                     }
@@ -441,7 +440,6 @@ class NewBagViewModel(private val c: AppContainer, private val bagId: String? = 
         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis
 
-    /** Tijdstip op de gekozen dag ([dayMillis] = middernacht) + aantal minuten. */
     private fun at(dayMillis: Long, minutes: Int): Timestamp {
         val cal = Calendar.getInstance().apply {
             timeInMillis = dayMillis
@@ -451,10 +449,10 @@ class NewBagViewModel(private val c: AppContainer, private val bagId: String? = 
         return Timestamp(cal.time)
     }
 
-    /** dayMillis = middernacht van de ophaaldag; startMin / endMin = minuten sinds middernacht. */
     fun save(
         title: String, description: String, priceText: String, originalText: String, qtyText: String,
-        dayMillis: Long, startMin: Int, endMin: Int
+        dayMillis: Long, startMin: Int, endMin: Int,
+        hasDietaryInfo: Boolean, allergens: Set<String>, dietaryPrefs: Set<String>
     ) {
         val price = priceText.replace(',', '.').toDoubleOrNull()
         val original = originalText.replace(',', '.').toDoubleOrNull()
@@ -475,10 +473,12 @@ class NewBagViewModel(private val c: AppContainer, private val bagId: String? = 
         viewModelScope.launch {
             _ui.update { it.copy(saving = true, error = null) }
             try {
+                val effectiveAllergens = if (hasDietaryInfo) allergens.toList() else emptyList()
+                val effectivePrefs = if (hasDietaryInfo) dietaryPrefs.toList() else emptyList()
                 if (bagId != null) {
-                    // Bestaand pakket: velden aanpassen, voorraad houdt rekening met reservaties.
                     c.data.updateBag(
-                        bagId, title.trim(), description.trim(), price!!, original!!, qty!!, start, end, _ui.value.photoBase64
+                        bagId, title.trim(), description.trim(), price!!, original!!, qty!!, start, end, _ui.value.photoBase64,
+                        hasDietaryInfo, effectiveAllergens, effectivePrefs
                     )
                     _ui.update { it.copy(saved = true) }
                 } else {
@@ -493,7 +493,10 @@ class NewBagViewModel(private val c: AppContainer, private val bagId: String? = 
                                 price = price!!, originalValue = original!!,
                                 quantityTotal = qty!!, quantityLeft = qty!!,
                                 pickupStart = start, pickupEnd = end, location = store.location,
-                                active = true, photoBase64 = _ui.value.photoBase64
+                                active = true, photoBase64 = _ui.value.photoBase64,
+                                hasDietaryInfo = hasDietaryInfo,
+                                allergens = effectiveAllergens,
+                                dietaryPrefs = effectivePrefs
                             )
                         )
                         _ui.update { it.copy(saved = true) }

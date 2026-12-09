@@ -120,6 +120,47 @@
     <string name="no_product_results">Geen pakketten gevonden voor « %1$s »</string>
     <string name="no_merchant_results">Geen handelaars gevonden voor « %1$s »</string>
 
+    <!-- Voedingsvoorkeuren -->
+    <string name="dietary_title">Voedingsvoorkeuren</string>
+    <string name="allergens_title">Allergenen (vermijden)</string>
+    <string name="dietary_prefs_title">Dieet &amp; Kenmerken</string>
+    <string name="dietary_ask_merchant">Wil je voedingsinformatie voor dit pakket invullen?</string>
+    <string name="allergens_merchant_hint">Vink aan welke allergenen het pakket BEVAT:</string>
+    <string name="dietary_merchant_hint">Vink aan welke eigenschappen van toepassing zijn:</string>
+    <string name="yes_option">Ja</string>
+    <string name="no_option">Nee (geen informatie beschikbaar)</string>
+    <string name="clear_all_filters">Alles wissen</string>
+    <string name="verified_results_title">Betrouwbare resultaten</string>
+    <string name="dietary_info_unavailable_title">Voedingsinformatie niet beschikbaar</string>
+    <string name="dietary_info_unavailable_warning">De handelaar heeft geen voedingsinformatie voor dit pakket opgegeven. We kunnen daarom niet bevestigen of het pakket aan je geselecteerde voedingsvoorkeuren voldoet. Controleer dit bij de handelaar voordat je reserveert.</string>
+    <string name="no_dietary_verified_bags">Geen bevestigde pakketten gevonden die voldoen aan je geselecteerde voedingsvoorkeuren.</string>
+
+    <!-- Allergenen -->
+    <string name="allergen_gluten">Glutenbevattende granen</string>
+    <string name="allergen_crustaceans">Schaaldieren</string>
+    <string name="allergen_eggs">Eieren</string>
+    <string name="allergen_fish">Vis</string>
+    <string name="allergen_peanuts">Aardnoten</string>
+    <string name="allergen_soy">Soja</string>
+    <string name="allergen_milk">Melk</string>
+    <string name="allergen_nuts">Noten</string>
+    <string name="allergen_celery">Selderij</string>
+    <string name="allergen_mustard">Mosterd</string>
+    <string name="allergen_sesame">Sesamzaad</string>
+    <string name="allergen_sulfites">Zwaveldioxide / sulfieten</string>
+    <string name="allergen_lupin">Lupine</string>
+    <string name="allergen_molluscs">Weekdieren</string>
+
+    <!-- Dieet & Kenmerken -->
+    <string name="diet_vegan">Vegan</string>
+    <string name="diet_vegetarian">Vegetarisch</string>
+    <string name="diet_halal">Halal</string>
+    <string name="diet_kosher">Kosher</string>
+    <string name="diet_alcohol_free">Alcoholvrij</string>
+    <string name="feature_salty">Zout</string>
+    <string name="feature_sweet">Zoet</string>
+    <string name="feature_spicy">Pikant</string>
+
     <!-- Handelaar -->
     <string name="tab_my_bags">Mijn pakketten</string>
     <string name="tab_my_store">Mijn winkel</string>

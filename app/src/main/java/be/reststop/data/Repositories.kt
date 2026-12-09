@@ -164,7 +164,8 @@ class DataRepository(private val db: FirebaseFirestore) {
     // de resterende voorraad schuift mee met het nieuwe totaal.
     suspend fun updateBag(
         bagId: String, title: String, description: String, price: Double, originalValue: Double,
-        quantityTotal: Int, pickupStart: Timestamp, pickupEnd: Timestamp, photoBase64: String
+        quantityTotal: Int, pickupStart: Timestamp, pickupEnd: Timestamp, photoBase64: String,
+        hasDietaryInfo: Boolean, allergens: List<String>, dietaryPrefs: List<String>
     ) {
         val ref = db.collection("bags").document(bagId)
         db.runTransaction { tx ->
@@ -178,7 +179,8 @@ class DataRepository(private val db: FirebaseFirestore) {
                     "title" to title, "description" to description, "price" to price,
                     "originalValue" to originalValue, "quantityTotal" to quantityTotal,
                     "quantityLeft" to quantityTotal - reserved,
-                    "pickupStart" to pickupStart, "pickupEnd" to pickupEnd, "photoBase64" to photoBase64
+                    "pickupStart" to pickupStart, "pickupEnd" to pickupEnd, "photoBase64" to photoBase64,
+                    "hasDietaryInfo" to hasDietaryInfo, "allergens" to allergens, "dietaryPrefs" to dietaryPrefs
                 )
             )
             Unit

@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
@@ -484,15 +485,20 @@ fun NewBagScreen(bagId: String?, onSaved: () -> Unit) {
     var qty by rememberSaveable { mutableStateOf("1") }
     var startMin by rememberSaveable { mutableIntStateOf(17 * 60) }
     var endMin by rememberSaveable { mutableIntStateOf(18 * 60) }
-    // Dag van het ophaalvenster (middernacht, in ms). Standaard vandaag.
     var dayMillis by rememberSaveable { mutableLongStateOf(startOfDay(System.currentTimeMillis())) }
-    // Bij bewerken: het formulier één keer vullen met het bestaande pakket (ook na rotatie niet opnieuw).
+    var hasDietaryInfo by rememberSaveable { mutableStateOf(false) }
+    var selectedAllergens by rememberSaveable { mutableStateOf(setOf<String>()) }
+    var selectedDietaryPrefs by rememberSaveable { mutableStateOf(setOf<String>()) }
     var filled by rememberSaveable { mutableStateOf(false) }
+
     LaunchedEffect(ui.initial) {
         val f = ui.initial
         if (f != null && !filled) {
             title = f.title; description = f.description; price = f.price; original = f.original
             qty = f.qty; startMin = f.startMin; endMin = f.endMin; dayMillis = f.dayMillis
+            hasDietaryInfo = f.hasDietaryInfo
+            selectedAllergens = f.allergens
+            selectedDietaryPrefs = f.dietaryPrefs
             filled = true
         }
     }
@@ -517,6 +523,7 @@ fun NewBagScreen(bagId: String?, onSaved: () -> Unit) {
         ).apply { datePicker.minDate = startOfDay(System.currentTimeMillis()) }.show()
     }
 
+    @OptIn(ExperimentalLayoutApi::class)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.bag_title)) })
         OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), minLines = 3, label = { Text(stringResource(R.string.bag_description)) })
@@ -541,6 +548,63 @@ fun NewBagScreen(bagId: String?, onSaved: () -> Unit) {
             OutlinedButton(onClick = { pickTime(startMin) { startMin = it } }, Modifier.weight(1f)) { Text(stringResource(R.string.from_time, fmt(startMin))) }
             OutlinedButton(onClick = { pickTime(endMin) { endMin = it } }, Modifier.weight(1f)) { Text(stringResource(R.string.until_time, fmt(endMin))) }
         }
+
+        HorizontalDivider()
+        Text(stringResource(R.string.dietary_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.dietary_ask_merchant), style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = hasDietaryInfo,
+                onClick = { hasDietaryInfo = true },
+                label = { Text(stringResource(R.string.yes_option)) }
+            )
+            FilterChip(
+                selected = !hasDietaryInfo,
+                onClick = { hasDietaryInfo = false },
+                label = { Text(stringResource(R.string.no_option)) }
+            )
+        }
+
+        if (hasDietaryInfo) {
+            Text(stringResource(R.string.allergens_merchant_hint), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                ALLERGENS.forEach { key ->
+                    val isChecked = key in selectedAllergens
+                    FilterChip(
+                        selected = isChecked,
+                        onClick = {
+                            selectedAllergens = if (isChecked) selectedAllergens - key else selectedAllergens + key
+                        },
+                        label = { Text(stringResource(dietaryRes(key))) },
+                        leadingIcon = if (isChecked) { { Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp)) } } else null
+                    )
+                }
+            }
+
+            Text(stringResource(R.string.dietary_merchant_hint), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                DIETARY_PREFS.forEach { key ->
+                    val isChecked = key in selectedDietaryPrefs
+                    FilterChip(
+                        selected = isChecked,
+                        onClick = {
+                            selectedDietaryPrefs = if (isChecked) selectedDietaryPrefs - key else selectedDietaryPrefs + key
+                        },
+                        label = { Text(stringResource(dietaryRes(key))) },
+                        leadingIcon = if (isChecked) { { Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp)) } } else null
+                    )
+                }
+            }
+        }
+
         if (ui.photoBase64.isNotEmpty()) Base64Image(ui.photoBase64, Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)))
         if (ui.photoLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
         OutlinedButton(
@@ -552,7 +616,12 @@ fun NewBagScreen(bagId: String?, onSaved: () -> Unit) {
             CircularProgressIndicator()
         } else {
             Button(
-                onClick = { vm.save(title, description, price, original, qty, dayMillis, startMin, endMin) },
+                onClick = {
+                    vm.save(
+                        title, description, price, original, qty, dayMillis, startMin, endMin,
+                        hasDietaryInfo, selectedAllergens, selectedDietaryPrefs
+                    )
+                },
                 enabled = !ui.photoLoading, modifier = Modifier.fillMaxWidth()
             ) { Text(stringResource(if (vm.isEdit) R.string.save_bag else R.string.publish_bag)) }
         }

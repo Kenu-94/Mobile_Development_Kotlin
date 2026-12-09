@@ -52,7 +52,10 @@ data class Bag(
     val pickupEnd: Timestamp = Timestamp.now(),
     val location: GeoPoint = GeoPoint(0.0, 0.0),
     val active: Boolean = true,
-    val photoBase64: String = ""
+    val photoBase64: String = "",
+    val hasDietaryInfo: Boolean = false,
+    val allergens: List<String> = emptyList(),
+    val dietaryPrefs: List<String> = emptyList()
 )
 
 // Firestore: reservations/{id}. Titel/winkel/venster zijn gekopieerd voor het offline overzicht.
@@ -85,7 +88,8 @@ fun Bag.toMap(): Map<String, Any> = mapOf(
     "storeId" to storeId, "storeName" to storeName, "category" to category, "title" to title,
     "description" to description, "price" to price, "originalValue" to originalValue,
     "quantityTotal" to quantityTotal, "quantityLeft" to quantityLeft, "pickupStart" to pickupStart,
-    "pickupEnd" to pickupEnd, "location" to location, "active" to active, "photoBase64" to photoBase64
+    "pickupEnd" to pickupEnd, "location" to location, "active" to active, "photoBase64" to photoBase64,
+    "hasDietaryInfo" to hasDietaryInfo, "allergens" to allergens, "dietaryPrefs" to dietaryPrefs
 )
 
 //reservatie omzetten naar cached want zo een reservatie van firestore opgeslagen wordne bij room db, zodat het ook offline kan bekeken wordne die reservaties

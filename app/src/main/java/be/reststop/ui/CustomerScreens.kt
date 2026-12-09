@@ -200,11 +200,87 @@ fun CustomerApp(onLogout: () -> Unit) {
 
 // ---------------- Ontdekken ----------------
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun DiscoverScreen(vm: HomeViewModel, onOpenBag: (String) -> Unit, onOpenStore: (String) -> Unit, onPickMap: () -> Unit) {
     val s by vm.uiState.collectAsStateWithLifecycle()
     val isSearching = s.searchQuery.isNotBlank()
+    var showDietaryFilterSheet by rememberSaveable { mutableStateOf(false) }
+
+    if (showDietaryFilterSheet) {
+        ModalBottomSheet(onDismissRequest = { showDietaryFilterSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.dietary_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (s.hasDietaryFilterActive) {
+                        TextButton(onClick = vm::clearDietaryFilters) {
+                            Text(stringResource(R.string.clear_all_filters))
+                        }
+                    }
+                }
+
+                Text(
+                    stringResource(R.string.allergens_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    ALLERGENS.forEach { key ->
+                        val isSelected = key in s.selectedAllergens
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { vm.toggleAllergenFilter(key) },
+                            label = { Text("Zonder ${stringResource(dietaryRes(key))}") },
+                            leadingIcon = if (isSelected) { { Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp)) } } else null
+                        )
+                    }
+                }
+
+                Text(
+                    stringResource(R.string.dietary_prefs_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    DIETARY_PREFS.forEach { key ->
+                        val isSelected = key in s.selectedDietary
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { vm.toggleDietaryFilter(key) },
+                            label = { Text(stringResource(dietaryRes(key))) },
+                            leadingIcon = if (isSelected) { { Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp)) } } else null
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = { showDietaryFilterSheet = false }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.confirm))
+                }
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         if (!isSearching) {
@@ -224,6 +300,49 @@ fun DiscoverScreen(vm: HomeViewModel, onOpenBag: (String) -> Unit, onOpenStore: 
                 FilterChip(s.category == null, { vm.setCategory(null) }, { Text(stringResource(R.string.all_categories)) })
                 CATEGORIES.forEach { cat ->
                     FilterChip(s.category == cat, { vm.setCategory(cat) }, { Text(stringResource(categoryRes(cat))) })
+                }
+            }
+            Row(
+                Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ElevatedFilterChip(
+                    selected = s.hasDietaryFilterActive,
+                    onClick = { showDietaryFilterSheet = true },
+                    label = {
+                        Text(
+                            if (s.hasDietaryFilterActive)
+                                "${stringResource(R.string.dietary_title)} (${s.selectedAllergens.size + s.selectedDietary.size})"
+                            else
+                                stringResource(R.string.dietary_title)
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Default.List, null, modifier = Modifier.size(16.dp)) }
+                )
+
+                s.selectedAllergens.forEach { key ->
+                    InputChip(
+                        selected = true,
+                        onClick = { vm.toggleAllergenFilter(key) },
+                        label = { Text("Zonder ${stringResource(dietaryRes(key))}") },
+                        trailingIcon = { Icon(Icons.Default.Clear, null, modifier = Modifier.size(14.dp)) }
+                    )
+                }
+                s.selectedDietary.forEach { key ->
+                    InputChip(
+                        selected = true,
+                        onClick = { vm.toggleDietaryFilter(key) },
+                        label = { Text(stringResource(dietaryRes(key))) },
+                        trailingIcon = { Icon(Icons.Default.Clear, null, modifier = Modifier.size(14.dp)) }
+                    )
+                }
+                if (s.hasDietaryFilterActive) {
+                    TextButton(onClick = vm::clearDietaryFilters) {
+                        Text(stringResource(R.string.clear_all_filters), style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
         } else {
@@ -270,6 +389,58 @@ fun DiscoverScreen(vm: HomeViewModel, onOpenBag: (String) -> Unit, onOpenStore: 
                         items(s.matchingStores, key = { it.ownerId }) { store ->
                             MerchantSearchCard(store) { onOpenStore(store.ownerId) }
                         }
+                    }
+                }
+            }
+            s.hasDietaryFilterActive -> {
+                LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item {
+                        Text(
+                            stringResource(R.string.verified_results_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    if (s.items.isEmpty()) {
+                        item {
+                            Text(
+                                stringResource(R.string.no_dietary_verified_bags),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            )
+                        }
+                    } else {
+                        items(s.items, key = { it.bag.id }) { BagCard(it, onOpenStore = onOpenStore) { onOpenBag(it.bag.id) } }
+                    }
+
+                    if (s.unverifiedItems.isNotEmpty()) {
+                        item {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                stringResource(R.string.dietary_info_unavailable_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f))
+                            ) {
+                                Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                                    Text(
+                                        stringResource(R.string.dietary_info_unavailable_warning),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
+                            }
+                        }
+                        items(s.unverifiedItems, key = { it.bag.id }) { BagCard(it, onOpenStore = onOpenStore) { onOpenBag(it.bag.id) } }
                     }
                 }
             }
