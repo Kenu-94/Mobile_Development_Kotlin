@@ -42,6 +42,7 @@ import be.reststop.*
 import be.reststop.R
 import be.reststop.data.CachedReservation
 import be.reststop.data.FavoriteStore
+import be.reststop.data.Store
 
 private data class NavTab(val route: String, @StringRes val label: Int, val icon: ImageVector)
 
@@ -70,10 +71,58 @@ fun CustomerApp(onLogout: () -> Unit) {
     )
     val isTab = tabs.any { it.route == route }
 
+    val homeState by home.uiState.collectAsStateWithLifecycle()
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.app_name)) },
+                title = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        if (route == "discover") {
+                            OutlinedTextField(
+                                value = homeState.searchQuery,
+                                onValueChange = home::setSearchQuery,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp),
+                                placeholder = {
+                                    Text(
+                                        stringResource(R.string.search_hint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1
+                                    )
+                                },
+                                singleLine = true,
+                                leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(18.dp)) },
+                                trailingIcon = {
+                                    if (homeState.searchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { home.setSearchQuery("") }, modifier = Modifier.size(24.dp)) {
+                                            Icon(Icons.Default.Clear, null, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                },
+                                textStyle = MaterialTheme.typography.bodySmall,
+                                shape = RoundedCornerShape(22.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                                )
+                            )
+                        }
+                    }
+                },
                 navigationIcon = {
                     if (!isTab && route != null) IconButton(onClick = { nav.popBackStack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
@@ -140,7 +189,6 @@ fun CustomerApp(onLogout: () -> Unit) {
                 StoreDetailScreen(onOpenBag = { nav.navigate("detail/$it") })
             }
             composable("pick") {
-                val homeState by home.uiState.collectAsStateWithLifecycle()
                 PickLocationScreen(initial = homeState.location) { lat, lon ->
                     home.setLocation(lat, lon)
                     nav.popBackStack()
@@ -152,35 +200,103 @@ fun CustomerApp(onLogout: () -> Unit) {
 
 // ---------------- Ontdekken ----------------
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiscoverScreen(vm: HomeViewModel, onOpenBag: (String) -> Unit, onOpenStore: (String) -> Unit, onPickMap: () -> Unit) {
     val s by vm.uiState.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize()) {
-        Text(
-            s.city?.let { stringResource(R.string.near_city, it) } ?: stringResource(R.string.near_unknown),
-            style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp)
-        )
-        LocationPrompt(s, vm, onPickMap)
+    val isSearching = s.searchQuery.isNotBlank()
 
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(s.maxKm == null, { vm.setMaxKm(null) }, { Text(stringResource(R.string.all_distances)) })
-            listOf(1, 5, 10).forEach { km ->
-                FilterChip(s.maxKm == km, { vm.setMaxKm(km) }, { Text(stringResource(R.string.km_value, km)) })
+    Column(Modifier.fillMaxSize()) {
+        if (!isSearching) {
+            Text(
+                s.city?.let { stringResource(R.string.near_city, it) } ?: stringResource(R.string.near_unknown),
+                style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp)
+            )
+            LocationPrompt(s, vm, onPickMap)
+
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(s.maxKm == null, { vm.setMaxKm(null) }, { Text(stringResource(R.string.all_distances)) })
+                listOf(1, 5, 10).forEach { km ->
+                    FilterChip(s.maxKm == km, { vm.setMaxKm(km) }, { Text(stringResource(R.string.km_value, km)) })
+                }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(s.category == null, { vm.setCategory(null) }, { Text(stringResource(R.string.all_categories)) })
+                CATEGORIES.forEach { cat ->
+                    FilterChip(s.category == cat, { vm.setCategory(cat) }, { Text(stringResource(categoryRes(cat))) })
+                }
+            }
+        } else {
+            SecondaryTabRow(selectedTabIndex = s.searchTab.ordinal, modifier = Modifier.fillMaxWidth()) {
+                Tab(
+                    selected = s.searchTab == SearchTab.PRODUCTS,
+                    onClick = { vm.setSearchTab(SearchTab.PRODUCTS) },
+                    text = { Text(stringResource(R.string.search_tab_products)) }
+                )
+                Tab(
+                    selected = s.searchTab == SearchTab.MERCHANTS,
+                    onClick = { vm.setSearchTab(SearchTab.MERCHANTS) },
+                    text = { Text(stringResource(R.string.search_tab_merchants)) }
+                )
             }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(s.category == null, { vm.setCategory(null) }, { Text(stringResource(R.string.all_categories)) })
-            CATEGORIES.forEach { cat ->
-                FilterChip(s.category == cat, { vm.setCategory(cat) }, { Text(stringResource(categoryRes(cat))) })
-            }
-        }
+
         s.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
+
         when {
             s.loading || s.locating -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            isSearching && s.searchTab == SearchTab.PRODUCTS -> {
+                if (s.items.isEmpty()) {
+                    Text(
+                        stringResource(R.string.no_product_results, s.searchQuery.trim()),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                } else {
+                    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(s.items, key = { it.bag.id }) { BagCard(it, onOpenStore = onOpenStore) { onOpenBag(it.bag.id) } }
+                    }
+                }
+            }
+            isSearching && s.searchTab == SearchTab.MERCHANTS -> {
+                if (s.matchingStores.isEmpty()) {
+                    Text(
+                        stringResource(R.string.no_merchant_results, s.searchQuery.trim()),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                } else {
+                    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(s.matchingStores, key = { it.ownerId }) { store ->
+                            MerchantSearchCard(store) { onOpenStore(store.ownerId) }
+                        }
+                    }
+                }
+            }
             s.items.isEmpty() -> Text(stringResource(R.string.no_bags), modifier = Modifier.padding(16.dp))
             else -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(s.items, key = { it.bag.id }) { BagCard(it, onOpenStore = onOpenStore) { onOpenBag(it.bag.id) } }
             }
+        }
+    }
+}
+
+@Composable
+private fun MerchantSearchCard(store: Store, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(store.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    stringResource(categoryRes(store.category)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (store.address.isNotBlank()) {
+                    Text("${store.address}, ${store.postcode} ${store.city}".trim(',', ' '), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Icon(Icons.Default.KeyboardArrowRight, null, modifier = Modifier.size(24.dp))
         }
     }
 }

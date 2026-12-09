@@ -14,14 +14,19 @@ import org.osmdroid.util.GeoPoint as OsmGeoPoint
 
 data class BagItem(val bag: Bag, val distanceKm: Double?)
 
+enum class SearchTab { PRODUCTS, MERCHANTS }
+
 data class HomeUiState(
     val loading: Boolean = true,
     val location: LatLon? = null,
     val city: String? = null,
     val locating: Boolean = false,
     val items: List<BagItem> = emptyList(),
+    val matchingStores: List<Store> = emptyList(),
     val maxKm: Int? = null,
     val category: String? = null,
+    val searchQuery: String = "",
+    val searchTab: SearchTab = SearchTab.PRODUCTS,
     @StringRes val error: Int? = null
 )
 
@@ -36,10 +41,14 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     private val meta = MutableStateFlow(Meta())
     private val location = MutableStateFlow<LatLon?>(null)
     private val filters = MutableStateFlow(Filters())
+    private val searchQuery = MutableStateFlow("")
+    private val searchTab = MutableStateFlow(SearchTab.PRODUCTS)
+
+    private val stores = c.data.allStores()
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // null = nog aan het laden. Realtime via Firestore snapshots (K5).
-    // Bij een fout stopte de stroom vroeger voorgoed (catch -> lege lijst), waardoor nieuwe pakketten pas
-    // na een herstart zichtbaar werden. Nu tonen we de fout en verbinden we opnieuw (met oplopende wachttijd).
     private val bags: StateFlow<List<Bag>?> = c.data.availableBags()
         .onEach { meta.update { it.copy(bagsError = null) } }
         .retryWhen { e, attempt ->
@@ -50,7 +59,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    val uiState: StateFlow<HomeUiState> = combine(bags, location, filters, meta) { list, loc, f, m ->
+    private val baseState = combine(bags, location, filters, meta) { list, loc, f, m ->
         val items = list.orEmpty().mapNotNull { bag ->
             val km = loc?.let {
                 OsmGeoPoint(it.lat, it.lon)
@@ -66,10 +75,31 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             loading = list == null, location = loc, city = m.city, locating = m.locating,
             items = items, maxKm = f.maxKm, category = f.category, error = m.error ?: m.bagsError
         )
+    }
+
+    val uiState: StateFlow<HomeUiState> = combine(baseState, searchQuery, searchTab, stores) { state, query, tab, storeList ->
+        val q = query.trim()
+        val filteredBags = if (q.isBlank()) state.items else state.items.filter { item ->
+            item.bag.title.contains(q, ignoreCase = true) ||
+            item.bag.description.contains(q, ignoreCase = true)
+        }
+
+        val filteredStores = if (q.isBlank()) emptyList() else storeList.filter { store ->
+            store.name.contains(q, ignoreCase = true)
+        }
+
+        state.copy(
+            items = filteredBags,
+            matchingStores = filteredStores,
+            searchQuery = query,
+            searchTab = tab
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
 
     fun setMaxKm(km: Int?) = filters.update { it.copy(maxKm = km) }
     fun setCategory(cat: String?) = filters.update { it.copy(category = cat) }
+    fun setSearchQuery(q: String) { searchQuery.value = q }
+    fun setSearchTab(tab: SearchTab) { searchTab.value = tab }
 
     /** Huidige GPS-locatie ophalen (na toestemming). */
     fun fetchLocation() {
